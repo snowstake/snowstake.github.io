@@ -355,7 +355,12 @@ const point=(()=>{const part=dir=>createPoint(async url=>{const r=await snowMap.
   const pick=async(lat,lon)=>await main.covered(lat,lon)?main:lat>50&&await north.covered(lat,lon).catch(()=>false)?north:null,use=name=>async(lat,lon,x)=>(await pick(lat,lon)??main)[name](lat,lon,x);
   return {ready:main.ready,areas:[main,north],covered:async(lat,lon)=>!!await pick(lat,lon),forecast:use('forecast'),air:use('air'),lift:use('lift')}})();
 // The same choice as near() in gauges.py
-async function gaugesNear(a){const list=await fetch('data/gauges.json',{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null),rad=Math.PI/180;
+// Read every hour next to the open terrain, and twice a day with the forecast: the newer one is used
+let gaugeList=null,gaugeAt=0;
+const newest=l=>Array.isArray(l)?Math.max(0,...l.map(g=>Date.parse(g.time)||0)):-1;
+const allGauges=()=>{if(!gaugeList||Date.now()-gaugeAt>15*60e3){gaugeAt=Date.now();const get=u=>fetch(u,{cache:'no-cache'}).then(r=>r.ok?r.json():null).catch(()=>null);
+  gaugeList=Promise.all([get(STATUS.replace(/status\.json$/,'gauges.json')),get('data/gauges.json')]).then(l=>l.reduce((a,b)=>newest(b)>newest(a)?b:a))}return gaugeList};
+async function gaugesNear(a){const list=await allGauges(),rad=Math.PI/180;
   return list&&list.map(g=>({...g,miles:3959*Math.hypot((g.lon-a.lon)*rad*Math.cos(a.lat*rad),(g.lat-a.lat)*rad)}))
     .filter(g=>g.miles<=15&&g.ft>=a.base*3.28084-1000&&g.ft<=a.top*3.28084+1000).sort((x,y)=>x.miles-y.miles).slice(0,2)}
 async function forecast(a){

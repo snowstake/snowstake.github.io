@@ -1,11 +1,11 @@
-name: Update open terrain
+name: Update open terrain and snow gauges
 on:
   schedule:
     - cron: "7 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [status.py, .github/workflows/status.yml]
+    paths: [status.py, gauges.py, .github/workflows/status.yml]
 permissions:
   contents: write   # only for the status branch, which holds one file
 concurrency:
@@ -23,6 +23,8 @@ jobs:
       - run: |
           mkdir out
           python status.py out/status.json "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/status/status.json"
+          # Snow depth near the ski areas, also every hour. The other gauges come from the last hour and the last forecast
+          python gauges.py out/gauges.json "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/status/gauges.json" "https://${GITHUB_REPOSITORY#*/}/ski/data/gauges.json"
       - name: Replace the status branch
         env: {TOKEN: "${{ github.token }}"}   # only this step can write
         run: |
@@ -30,7 +32,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout --orphan status
           git rm -rfq --cached .
-          git add -f out/status.json
-          git mv out/status.json status.json
-          git commit -qm "Open terrain, updated every hour"
+          git add -f out/*.json
+          for f in out/*.json; do git mv "$f" .; done
+          git commit -qm "Open terrain and snow gauges, updated every hour"
           git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" HEAD:status
