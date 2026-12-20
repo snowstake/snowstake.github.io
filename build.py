@@ -196,10 +196,15 @@ def main():
     readings = depths = None
     try:
         readings = gauges.current(now)
-        depths = {p["id"]: gauges.near(p, readings) for p in places}
-        print(f"Snow depth near {sum(map(bool, depths.values()))} ski areas")
     except Exception as e:
         missing("Snow depth now", e)
+    try:   # gauges that could not be read keep their last published reading, for up to two days
+        readings = gauges.keep(readings or [], gauges.earlier(), now) or None
+        if readings:
+            depths = {p["id"]: gauges.near(p, readings) for p in places}
+            print(f"Snow depth near {sum(map(bool, depths.values()))} ski areas, from {len(readings)} gauges")
+    except Exception as e:
+        missing("Earlier snow depth", e)
     data = SITE / "ski" / "data"
     ready = []   # areas whose ski area forecasts worked
     done = []

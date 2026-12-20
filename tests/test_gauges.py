@@ -119,3 +119,14 @@ def test_the_newest_earlier_reading_is_kept():
     g = lambda inches, time: {"name": "b", "lat": 39, "lon": -106, "inches": inches, "time": time}
     now = datetime(2026, 12, 20, 12, tzinfo=timezone.utc)
     assert gauges.keep([], [g(10, "2026-12-20T01:00:00-07:00"), g(12, "2026-12-20T03:00:00-07:00"), g(11, "2026-12-20T02:00:00-07:00")], now) == [g(12, "2026-12-20T03:00:00-07:00")]
+
+
+
+def test_earlier_readings_come_from_the_hourly_job_and_the_last_forecast(monkeypatch):
+    asked = []
+    monkeypatch.setattr(gauges, "last", lambda source: asked.append(source) or [{"name": source}])
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    assert gauges.earlier() == [] and asked == []
+    monkeypatch.setenv("GITHUB_REPOSITORY", "snowstake/snowstake.github.io")
+    assert len(gauges.earlier()) == 2
+    assert asked == ["https://raw.githubusercontent.com/snowstake/snowstake.github.io/status/gauges.json", "https://snowstake.github.io/ski/data/gauges.json"]

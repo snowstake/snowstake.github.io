@@ -4,6 +4,7 @@ Also run every hour on its own for the gauges near the ski areas: python gauges.
 The other gauges keep their readings from those, so that the page has every gauge."""
 import json
 import math
+import os
 import statistics
 import sys
 import time
@@ -127,6 +128,15 @@ def keep(found, before, now):
         if key(g) not in new and at(g) and now - at(g) < timedelta(hours=48) and (key(g) not in old or at(g) > at(old[key(g)])):
             old[key(g)] = g
     return found + list(old.values())
+
+
+def earlier():
+    """The last readings published, from the hourly job and the last forecast; none outside GitHub's builds"""
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if "/" not in repo:
+        return []
+    return [g for source in (f"https://raw.githubusercontent.com/{repo}/status/gauges.json", f"https://{repo.split('/')[1]}/ski/data/gauges.json")
+            for g in last(source) or []]
 
 
 if __name__ == "__main__":
