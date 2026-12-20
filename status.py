@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-AGENT = "caltopo-snowfall (github.com/SURMOfficial/caltopo-snowfall)"
+AGENT = "snowstake (github.com/snowstake/snowstake.github.io)"
 KEEP = timedelta(hours=24)   # how long to go on showing a report that can no longer be read
 NOT_RUNS = re.compile(r"snowshoe (trail|route)|snowshoeing|nordic|cross.?country|uphill|\bgates?\b", re.I)
 

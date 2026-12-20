@@ -38,7 +38,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4
         with: {name: pictures, path: pictures}
-  publish:   # https://github.com/SURMOfficial/caltopo-snowfall/releases/latest/download/SnowStake.apk
+  publish:   # https://github.com/snowstake/snowstake.github.io/releases/latest/download/SnowStake.apk
     needs: try
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -53,11 +53,12 @@ jobs:
           KEY: ${{ secrets.ANDROID_KEY }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          VERSION=$((100 + ${{ github.run_number }})); echo "VERSION=$VERSION" >> "$GITHUB_ENV"   # above all numbers used at the old address
           printf %s "$KEY" | base64 -d > "$RUNNER_TEMP/key.jks"
-          bash android/build.sh SnowStake.apk ${{ github.run_number }} "$RUNNER_TEMP/key.jks" snowstake
+          bash android/build.sh SnowStake.apk $VERSION "$RUNNER_TEMP/key.jks" snowstake
           rm "$RUNNER_TEMP/key.jks"
       - name: Publish
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
-          gh release create android-${{ github.run_number }} SnowStake.apk --latest --target "$GITHUB_SHA" --title "Snow Stake for Android 1.${{ github.run_number }}" \
-            --notes "Open SnowStake.apk on an Android phone (Android 8 or newer) to install it. It shows https://surmofficial.github.io/caltopo-snowfall/ski/ over the whole screen, so new features of the page need no update of the app."
+          gh release create android-$VERSION SnowStake.apk --latest --target "$GITHUB_SHA" --title "Snow Stake for Android 1.$VERSION" \
+            --notes "Open SnowStake.apk on an Android phone (Android 8 or newer) to install it. It shows https://snowstake.github.io/ski/ over the whole screen, so new features of the page need no update of the app."

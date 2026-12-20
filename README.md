@@ -13,7 +13,7 @@ From zoom 10 in (on fewer tiles from zoom 14), labels such as `7d 14"` show the 
 The web page has the legend, the forecast period and the last update time.
 
 ## Snow Stake, the ski area dashboard
-https://surmofficial.github.io/caltopo-snowfall/ski/ shows 24, 48 and 72-hour, 7-day and 15-day totals at base, mid and upper mountain, and a zoomable 15-day graph, for any listed ski area. A table compares your areas, each area shows new snow by 8 AM each morning, and `gauges.py` adds snow depth now from nearby USDA NRCS mountain gauges (mostly western US).
+https://snowstake.github.io/ski/ shows 24, 48 and 72-hour, 7-day and 15-day totals at base, mid and upper mountain, and a zoomable 15-day graph, for any listed ski area. A table compares your areas, each area shows new snow by 8 AM each morning, and `gauges.py` adds snow depth now from nearby USDA NRCS mountain gauges (mostly western US).
 
 **Regions:** `regions.json` (state and province outlines, made once by `regions.py`) lets the page put custom locations in the right group without sending them anywhere.
 
@@ -34,6 +34,8 @@ https://surmofficial.github.io/caltopo-snowfall/ski/ shows 24, 48 and 72-hour, 7
 **Chosen times on the map:** `between.py` publishes running totals of the model mix at full detail, and of each single model only in a coarse form for the far zooms. Close up, `totals()` in `point.js` works a single model out from the custom location files. After day 7 the single models add what the mix adds.
 
 **Temperature and wind:** `air.py` publishes the NWS blend's temperature, wind, gusts and cloud cover, plus the GFS's open air at fixed heights, in small files. `point.js` turns them into values at each elevation, including the direction the wind comes from. Readings from nearby stations come straight from api.weather.gov and api.weather.gc.ca.
+
+**Old address:** the project was at https://surmofficial.github.io/caltopo-snowfall/ until December 2026. `forward/` makes the page left there, which sends people on with their lists.
 
 **Alaska:** the NBM has a separate Alaska grid, which also covers the Yukon and northwestern Canada. `build.py` runs every step on both grids (`Area`) and the maps use Alaska's only where the main one has nothing, fading into it over the last 64 cells (about 100 miles) because the two often disagree (`fade` in `tiles.py`, and the same in `snow.js`). The page reads its data from `data/any/ak/`. Snow depth now (SNODAS) does not cover Alaska, though its gauges are used. The model mix was only tested against measured snow in the lower 48.
 

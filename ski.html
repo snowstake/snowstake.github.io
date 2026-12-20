@@ -275,6 +275,16 @@ body.split #cards header{position:sticky;top:-2px;z-index:3;margin:0 -6px 12px;p
 <script>
 function cameraRoom(top,left=0,right=0){for(const [k,px] of Object.entries({top,left,right}))document.documentElement.style.setProperty('--'+k,px+'px')}   // the Android app calls this when the room changes
 if(globalThis.SnowStakeApp?.top)cameraRoom(SnowStakeApp.top(),SnowStakeApp.left?.(),SnowStakeApp.right?.());
+// Lists and settings from the old address, sent on by forward/page.html. Taken once, and only when the browser says that is where they come from
+(()=>{const sent=/^#move=(.+)$/.exec(location.hash);if(!sent)return;let hash='';
+  try{const got=JSON.parse(decodeURIComponent(sent[1])),kept=got.kept,S=localStorage,list=t=>{try{const a=JSON.parse(t);return Array.isArray(a)&&a.every(x=>typeof x==='string')?a:null}catch{return null}};
+    if(typeof got.hash==='string'&&/^#(?!move=)/.test(got.hash))hash=got.hash;
+    if(new URL(document.referrer).origin==='https://surmofficial.github.io'&&!S.getItem('moved')){
+      const here=list(S.getItem('ski-areas')),old=list(kept['ski-areas']),code=S.getItem('sync-code');
+      if(old)S.setItem('ski-areas',JSON.stringify(here?[...here,...old.filter(x=>!here.includes(x))]:old));
+      for(const [k,v] of Object.entries(kept))if(typeof v==='string'&&(/^ski-[a-z]+$/.test(k)&&S.getItem(k)===null||k==='sync-code'&&!code||k==='sync-base'&&!code&&!here))S.setItem(k,v);
+      S.setItem('moved','1')}}catch{}
+  history.replaceState(null,'',location.pathname+location.search+hash)})();
 const $=id=>document.getElementById(id),HOUR=3600e3,DAY=24*HOUR;
 const LEVELS=[['upper','Upper mountain'],['middle','Mid mountain'],['base','Base']],SIDES=[...LEVELS].reverse(),levelName=k=>LEVELS.find(([x])=>x===k)[1].toLowerCase();
 const ABOUT={best:'A mix of the models',nbm:'National Weather Service',ecmwf:'European model',gfs:'Main US model',gdps:'Canadian model',gefs:'Many runs of the US model'};
@@ -693,7 +703,7 @@ function add(id){if(!mine.includes(id)){mine.unshift(id);keep();ensureCard(id,tr
   $('q').value='';$('hits').replaceChildren();fresh=id;const point=()=>{compare();document.querySelector('#compare .fresh')?.scrollIntoView({block:'nearest'})};chosen&&!beside()?closePlace(point):point()}
 
 // Updated every hour by .github/workflows/status.yml, on its own branch
-const STATUS='https://raw.githubusercontent.com/SURMOfficial/caltopo-snowfall/status/status.json';
+const STATUS='https://raw.githubusercontent.com/snowstake/snowstake.github.io/status/status.json';
 let open={};const statuses=fetch(STATUS).then(r=>{if(!r.ok)throw 0;return r.json()}).then(s=>{open=s.areas;compare();return open}).catch(()=>null);
 const safe=u=>/^https?:\/\//i.test(u||'')?u:null,STATE={open:['Open','yes'],part:['Partly open','part'],closed:['Closed','no']};
 // One group on a place's page: its own card, with a heading and a line that says what it is

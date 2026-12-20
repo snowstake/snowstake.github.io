@@ -2,7 +2,10 @@ package io.github.surmofficial.snowstake;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -27,7 +30,7 @@ import java.nio.charset.StandardCharsets;
 
 /** Shows the Snow Stake page over the whole screen. Everything else is in the page itself. */
 public class Main extends Activity {
-    static final String HOME = "https://surmofficial.github.io/caltopo-snowfall/ski/";
+    static final String HOME = "https://snowstake.github.io/ski/", OLD = "https://surmofficial.github.io/caltopo-snowfall/ski/";
     static final int SAVE = 1, OPEN = 2;
     WebView page;
     String saving;                  // the text of a file the page asked to save
@@ -37,8 +40,8 @@ public class Main extends Activity {
     volatile int top, left, right;  // room the camera needs on each side then, in the page's pixels
 
     static boolean ours(Uri to) {
-        return "https".equals(to.getScheme()) && "surmofficial.github.io".equals(to.getHost())
-            && to.getPath() != null && to.getPath().startsWith("/caltopo-snowfall/ski/");
+        String at = to.toString();
+        return at.startsWith(HOME) || at.startsWith(OLD);
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -82,7 +85,18 @@ public class Main extends Activity {
         });
         setContentView(frame);
         setBars();
-        if (state == null || page.restoreState(state) == null) page.loadUrl(HOME);
+        if (state == null || page.restoreState(state) == null) page.loadUrl(first());
+    }
+
+    /** An app that was updated opens the old address once, which sends the lists kept there on to the new one. */
+    String first() {
+        SharedPreferences kept = getPreferences(MODE_PRIVATE);
+        if (kept.getBoolean("moved", false)) return HOME;
+        try {
+            PackageInfo me = getPackageManager().getPackageInfo(getPackageName(), 0);
+            if (me.firstInstallTime != me.lastUpdateTime) return OLD;
+        } catch (PackageManager.NameNotFoundException never) { }
+        return HOME;
     }
 
     /** Hides the status and navigation bars over the map, where a swipe from the edge shows them for a moment. */
@@ -143,11 +157,13 @@ public class Main extends Activity {
             failed = true;
             view.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><body style='margin:0;height:100vh;display:grid;place-content:center;"
                 + "gap:20px;background:#070d18;color:#eaf2ff;font:17px/1.5 sans-serif;text-align:center'><div>Snow Stake could not load.<br>Check your connection.</div>"
-                + "<a style='color:#06121f;background:#4cc9ff;padding:12px;border-radius:12px;text-decoration:none;font-weight:bold' href='" + HOME + "'>Try again</a>", "text/html", "utf-8", null);
+                + "<a style='color:#06121f;background:#4cc9ff;padding:12px;border-radius:12px;text-decoration:none;font-weight:bold' href='" + first() + "'>Try again</a>", "text/html", "utf-8", null);
         }
 
         @Override public void onPageFinished(WebView view, String url) {
-            if (failed && url != null && url.startsWith(HOME)) { failed = false; view.clearHistory(); }
+            if (url == null || !url.startsWith(HOME)) return;
+            if (!failed) getPreferences(MODE_PRIVATE).edit().putBoolean("moved", true).apply();
+            if (failed) { failed = false; view.clearHistory(); }
         }
 
         @Override public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
@@ -169,6 +185,8 @@ public class Main extends Activity {
 
     /** What the page can ask of the app. Only the page itself is ever shown here, see ours(). */
     class Bridge {
+        /** Tells forward/page.html that this version can go on to the new address */
+        @JavascriptInterface public boolean moves() { return true; }
         @JavascriptInterface public int top() { return top; }
         @JavascriptInterface public int left() { return left; }
         @JavascriptInterface public int right() { return right; }

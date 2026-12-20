@@ -1,10 +1,10 @@
 // Cloudflare Worker "caltopo-snowfall-sync": keeps encrypted ski area lists, one row each, in the D1 database bound as DB.
 // It never sees a sync code or a readable list: the page derives the id from the code and encrypts the list first.
-const PAGE = "https://surmofficial.github.io";
+const PAGES = ["https://snowstake.github.io", "https://surmofficial.github.io"];   // the second one is the old address
 const LIMIT = 32768;
 const TABLE = "CREATE TABLE IF NOT EXISTS lists (id TEXT PRIMARY KEY, version INTEGER NOT NULL, data TEXT NOT NULL, updated TEXT NOT NULL)";
 const HEADERS = {
-  "Access-Control-Allow-Origin": PAGE,
+  "Access-Control-Allow-Origin": PAGES[0],
   "Access-Control-Allow-Methods": "GET, PUT, DELETE",
   "Access-Control-Allow-Headers": "Content-Type, X-List",
   "Access-Control-Max-Age": "86400",
@@ -42,6 +42,13 @@ async function handle(request, db) {
 
 export default {
   async fetch(request, env) {
+    const from = request.headers.get("Origin"), got = await answer(request, env);
+    if (PAGES.includes(from)) got.headers.set("Access-Control-Allow-Origin", from);
+    return got;
+  }
+};
+
+async function answer(request, env) {
     try {
       return await handle(request, env.DB);
     } catch (e) {
@@ -49,5 +56,4 @@ export default {
       await env.DB.prepare(TABLE).run();   // the first request ever
       return request.method === "GET" ? reply(404) : reply(503);
     }
-  }
-};
+}

@@ -1,7 +1,7 @@
 // Cloudflare Worker: snowfall map tiles at any zoom.
 // Zooms 0-7 are passed through from GitHub Pages. Closer ones are drawn here
 // from the numbers GitHub publishes (values/, see tiles.py).
-const ORIGIN = "https://surmofficial.github.io/caltopo-snowfall";
+const ORIGIN = "https://snowstake.github.io";
 const BASE = 7;          // zoom of the number grids
 const SIDE = 258;        // 256 values plus a 1-value border
 const STORED_TO = 7;     // deepest zoom passed through

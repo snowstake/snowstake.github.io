@@ -15,6 +15,8 @@ function device(list) {
   return d;
 }
 assert.equal((await raw("GET", "a".repeat(64))).status, 404);   // the first request ever makes the table
+for (const [from, allowed] of [["https://snowstake.github.io"], ["https://surmofficial.github.io"], ["https://example.com", "https://snowstake.github.io"]])
+  for (const method of ["GET", "OPTIONS"]) assert.equal((await worker.fetch(new Request("http://w/", { method, headers: { "X-List": "a".repeat(64), Origin: from } }), { DB })).headers.get("Access-Control-Allow-Origin"), allowed ?? from);
 const a = device(["x", "y"]), b = device([]), c = device(["mine"]);
 await a.sync.create();
 const code = a.sync.code();
