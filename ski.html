@@ -33,7 +33,10 @@ dialog>div{padding:12px 14px}#map{flex:1;min-height:200px;padding:0;background:v
 .pin::before{content:"";position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#257de0;border:2px solid #fff;box-shadow:0 0 3px #000}.pin.top::before{background:#f47230}
 #syncer{width:min(520px,96vw);height:fit-content;max-height:94dvh;overflow:auto}#syncer .set{margin:10px 0}#code{width:100%;font-family:ui-monospace,monospace}#syncer p{margin:0 0 10px}#viewing{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}#viewing[hidden]{display:none}
 #syncer .way2{display:block;width:100%;text-align:left;margin:0 0 10px;padding:10px 14px;border-radius:12px;border-color:#4cc9ff55}.way2 b{display:block;font-weight:600}.way2 small{display:block;color:var(--ink2);font-size:.8125rem;line-height:1.4;margin-top:2px}
-#remover{width:min(400px,92vw);height:fit-content;padding:6px}#remover p{margin:8px 0 16px}#removemore:not(:empty){margin:0 0 18px}#removemore input{width:100%;margin:0 0 8px;font-family:ui-monospace,monospace}#removemore b{display:block;margin:0 0 6px}#remover .set{justify-content:flex-end}#remover button{padding:7px 16px;font-size:.9375rem}#removeyes{background:#c62f3f;border-color:#c62f3f;color:#fff;font-weight:600}.adds #removeyes{background:var(--best);border-color:var(--best);color:#06121f}
+#remover{width:min(400px,92vw);height:fit-content;padding:6px}
+#feedback{width:min(480px,94vw);height:fit-content}#feedback>div{padding:18px}#feedback p{margin:8px 0 12px}
+#feedback textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;min-height:120px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--page);color:var(--ink);font:inherit}
+#feedback textarea:focus{outline:2px solid #4cc9ff;outline-offset:0}#feedback .set{margin:14px 0 0;justify-content:flex-end}#feedback .set button{padding:8px 16px;font-size:.9375rem}#remover p{margin:8px 0 16px}#removemore:not(:empty){margin:0 0 18px}#removemore input{width:100%;margin:0 0 8px;font-family:ui-monospace,monospace}#removemore b{display:block;margin:0 0 6px}#remover .set{justify-content:flex-end}#remover button{padding:7px 16px;font-size:.9375rem}#removeyes{background:#c62f3f;border-color:#c62f3f;color:#fff;font-weight:600}.adds #removeyes{background:var(--best);border-color:var(--best);color:#06121f}
 #hits{position:absolute;z-index:5;left:0;right:0;top:100%;margin:4px 0 0;padding:4px;list-style:none;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px #0003}
 #hits:empty{display:none}
 #passes{width:min(480px,96vw);height:fit-content;max-height:92dvh}#passes>div{display:flex;flex-direction:column;min-height:0;gap:10px;padding:16px}#passes h2,#passes p{margin:0}#passq{width:100%;padding:10px 14px;border-radius:10px}
@@ -247,6 +250,8 @@ body.split #cards header{position:sticky;top:-2px;z-index:3;margin:0 -6px 12px;p
 <dialog id="syncer" aria-labelledby="synctitle"><div><h2 id="synctitle">Sync your lists</h2><div id="syncbody"></div>
 <p class="soft" id="syncsay" role="status"></p><div class="set"><button id="syncclose">Close</button></div></div></dialog>
 <dialog id="remover" aria-labelledby="removetitle"><div><h2 id="removetitle"></h2><p class="soft" id="removenote"></p><div id="removemore"></div><div class="set"><button id="removeno">Cancel</button><button id="removeyes">Remove</button></div></div></dialog>
+<dialog id="feedback" aria-labelledby="feedbacktitle"><div><h2 id="feedbacktitle">Send feedback</h2><p class="soft">Ideas, problems or a ski area that is missing. This opens your email app with your message, to snowstakeofficial@gmail.com.</p>
+<textarea id="feedbacktext" rows="6" aria-label="Your message" placeholder="Your message"></textarea><div class="set"><button id="feedbackno">Cancel</button><button id="feedbackyes">Open email</button></div></div></dialog>
 <dialog id="ranger" aria-labelledby="rangetitle"><div><h2 id="rangetitle">Select a range</h2><p class="soft">Adds a column with the snow between these two times.</p><div id="tabletimes"></div><div class="set"><button id="rangeclear">Clear range</button><button id="rangedone">Done</button></div></div></dialog>
 <dialog id="lister" aria-labelledby="listertitle"><div></div></dialog>
 <dialog id="passes" aria-labelledby="passtitle"><div></div></dialog>
@@ -256,6 +261,7 @@ body.split #cards header{position:sticky;top:-2px;z-index:3;margin:0 -6px 12px;p
 <dialog id="help" aria-labelledby="helptitle"></dialog>
 <dialog id="about" aria-labelledby="abouttitle"><header><h2 id="abouttitle">About this forecast</h2><button id="aboutclose">Close</button></header>
 <div id="app"><button id="install" hidden>Install the app</button><p class="soft" id="apphow"></p></div>
+<p><button id="feedbackopen">Send feedback</button></p>
 <p class="soft" id="when">Loading…</p>
 <p class="soft" id="period" hidden></p>
 <p class="soft">Forecasts are new snow from now, not depth on the ground. Small numbers show the range between forecasts; measured snow often lands outside it. Unless you choose another model, days 1–7 use the model mix: half NWS blend, half ECMWF, GFS and Canada's GDPS adjusted for terrain. For the first 48 hours of a forecast, the NWS blend's hourly snowfall sets when the snow falls; then the graphs use 3-hour steps from the models that have them, and 6-hour steps after a week. After day 7 the line follows the average of 31 GFS ensemble runs, so it shows whether a snowy or dry stretch is likely rather than a dependable amount. Rain likely marks 6-hour periods when at least half of the models (after day 7, half of the 31 runs) have rain at the chosen elevation, alone or mixed with snow. Freezing rain counts as rain.</p>
@@ -1354,6 +1360,10 @@ $('views').onclick=()=>{if(chosen){closePlace(()=>$('views').onclick());return}m
 const fold=on=>{document.body.classList.toggle('folded',on);foldName();$('fold').setAttribute('aria-expanded',!on)};
 $('fold').onclick=()=>fold(!document.body.classList.contains('folded'));fold(innerWidth<=760||innerHeight<=500);
 function about(){$('about').showModal();$('about').scrollTop=0}
+// The message goes from the reader's own email app: the page has no server to send it
+$('feedbackopen').onclick=()=>{$('feedback').showModal();$('feedbacktext').focus()};$('feedbackno').onclick=()=>$('feedback').close();
+$('feedbackyes').onclick=()=>{const body=$('feedbacktext').value.trim();
+  location.href='mailto:snowstakeofficial@gmail.com?subject='+encodeURIComponent('Snow Stake feedback')+(body?'&body='+encodeURIComponent(body):'');$('feedback').close()};
 for(const b of document.querySelectorAll('.more'))b.onclick=about;$('aboutclose').onclick=()=>$('about').close();
 $('which').onclick=()=>{all=!all;try{localStorage.setItem('ski-all',all?'1':'')}catch{}compare()};
 
