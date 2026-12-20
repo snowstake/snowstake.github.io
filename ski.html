@@ -1459,8 +1459,12 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||new URLSearchPar
   // What loaded before sw.js took over is asked for again through it, so that the first visit can already be opened offline
   if(first)navigator.serviceWorker.addEventListener('controllerchange',()=>setTimeout(()=>performance.getEntriesByType('resource').map(r=>r.name).filter(u=>u.startsWith(new URL('./',location.href).href)&&!u.endsWith('.bin')).forEach(u=>fetch(u,{cache:'force-cache'}).catch(()=>{})),5000),{once:true})   /* by then, what was still on its way has come */}
 let installing=null;const installed=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-const offerApp=()=>{$('app').hidden=installed();$('install').hidden=!installing;
-  $('apphow').textContent=installing?'Adds Snow Stake to your home screen or desktop. It opens full screen, and shows the last forecast when you are offline.':'To use Snow Stake like an app, add it to your home screen: on an iPhone or iPad, open this page in Safari, tap Share, then Add to Home Screen. On Android, use Add to Home screen in the browser menu.'};
+const APK='https://github.com/snowstake/snowstake.github.io/releases/latest/download/SnowStake.apk',android=/Android/i.test(navigator.userAgent);
+const offerApp=()=>{const app=text=>el('a',{href:APK,textContent:text});
+  $('app').hidden=installed()||!!globalThis.SnowStakeApp;$('install').hidden=!installing||android;   // on Android the app is better
+  $('apphow').replaceChildren(...android?[app('Get the Snow Stake app'),' for Android 8 or newer. Open the downloaded file to install it.']
+    :installing?['Adds Snow Stake to your home screen or desktop. It opens full screen, and shows the last forecast when you are offline. On Android phones, ',app('get the Snow Stake app'),'.']
+    :['To use Snow Stake like an app on an iPhone or iPad, open this page in Safari, tap Share, then Add to Home Screen. On Android, ',app('get the Snow Stake app'),'.'])};
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installing=e;offerApp()});addEventListener('appinstalled',()=>{installing=null;offerApp()});
 $('install').onclick=async()=>{installing?.prompt();await installing?.userChoice;installing=null;offerApp()};offerApp();
 addEventListener('hashchange',e=>{if(e.newURL===location.href)show()});
