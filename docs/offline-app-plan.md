@@ -20,3 +20,17 @@ Agreed in December 2026, not built yet. For the Android app only; the website ke
 - Current weather and resort terrain reports come live from other services: offline they show their last values with their times.
 - The settings show the space used and a button to delete the offline data.
 - Needs a new app version: Wi-Fi detection, background downloads and storage are done by the app.
+
+## Offline base map (checked December 2026)
+
+The snow colors can sit on an offline base map made from two open sources the page already uses:
+
+- Roads, trails, names and ski runs from OpenFreeMap (https://openfreemap.org/, terms at https://openfreemap.org/tos/). Offline downloads in apps are allowed if:
+  - each download is at most 3,000 tiles and 50 MB, so a region is split into several downloads;
+  - each download is started by the user: base map downloads get a Download button per region and never refresh in the background (it changes slowly; offer a monthly reminder);
+  - at most 4 requests at a time;
+  - every request sends a User-Agent naming the app, such as "SnowStake-Android";
+  - the credit "© OpenMapTiles Data from OpenStreetMap" is shown.
+  Anything beyond these: ask info@openfreemap.org.
+- Terrain shading and contours from the Terrain Tiles on the Registry of Open Data on AWS (https://registry.opendata.aws/terrain-tiles/). Open to download without an account and no limits are stated, but no offline permission is written either. Licensing is per source (https://github.com/tilezen/joerd/blob/master/docs/attribution.md): in the US, credit "3DEP data courtesy of the U.S. Geological Survey"; check the credits of the Canadian sources before building.
+- Not storable: satellite pictures (EOX Sentinel-2), OpenTopoMap and Esri styles.
