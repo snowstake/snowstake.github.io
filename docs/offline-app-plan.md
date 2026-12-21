@@ -27,10 +27,15 @@ The snow colors can sit on an offline base map made from two open sources the pa
 
 - Roads, trails, names and ski runs from OpenFreeMap (https://openfreemap.org/, terms at https://openfreemap.org/tos/). Offline downloads in apps are allowed if:
   - each download is at most 3,000 tiles and 50 MB, so a region is split into several downloads;
-  - each download is started by the user: base map downloads get a Download button per region and never refresh in the background (it changes slowly; offer a monthly reminder);
+  - each download is started by the user: base map downloads never run in the background (see "When the base map downloads" below);
   - at most 4 requests at a time;
   - every request sends a User-Agent naming the app, such as "SnowStake-Android";
   - the credit "© OpenMapTiles Data from OpenStreetMap" is shown.
   Anything beyond these: ask info@openfreemap.org.
 - Terrain shading and contours from the Terrain Tiles on the Registry of Open Data on AWS (https://registry.opendata.aws/terrain-tiles/). Open to download without an account and no limits are stated, but no offline permission is written either. Licensing is per source (https://github.com/tilezen/joerd/blob/master/docs/attribution.md): in the US, credit "3DEP data courtesy of the U.S. Geological Survey"; check the credits of the Canadian sources before building.
 - Not storable: satellite pictures (EOX Sentinel-2), OpenTopoMap and Esri styles.
+
+## When the base map downloads
+
+- Roads, trails, names and ski runs (OpenFreeMap): when offline use is turned on, the app asks the user to download them for the chosen regions. Every 6 months it asks again whether to refresh them; the user can also refresh them at any time from the offline menu. Each download starts only when the user agrees.
+- Terrain shading and contours: downloaded once, when offline use is first turned on, and again only if it is gone (for example after the user cleared the app's data). Terrain does not change, so it never refreshes. A region added later also needs its terrain, so that region's terrain downloads when it is added.
