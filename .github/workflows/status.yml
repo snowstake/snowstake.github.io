@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [status.py, gauges.py, .github/workflows/status.yml]
+    paths: [status.py, gauges.py, stations.py, .github/workflows/status.yml]
 permissions: {}
 jobs:
   update:
@@ -26,6 +26,8 @@ jobs:
           python status.py out/status.json "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/status/status.json"
           # Snow depth near the ski areas, also every hour. The other gauges come from the last hour and the last forecast
           python gauges.py out/gauges.json "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/status/gauges.json" "https://${GITHUB_REPOSITORY#*/}/ski/data/gauges.json"
+          # Snow stations of the other networks, for the map
+          python stations.py out/stations.json out/gauges.json "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/status/stations.json"
       - name: Replace the status branch
         env: {TOKEN: "${{ github.token }}"}   # only this step can write
         run: |
