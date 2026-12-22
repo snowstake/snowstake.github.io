@@ -231,10 +231,11 @@ body.full.folded #top{display:flex;flex-wrap:wrap;align-items:center;gap:8px;wid
 #foldsay{display:none}body.full.folded #foldsay{display:block;white-space:nowrap;font-size:.75rem;font-weight:600;line-height:1;color:var(--ink)}body.full.folded #fold{width:max-content;min-width:64px;height:25px;margin:0;padding:0 13px;gap:9px;transform:translateX(-50%)}body.full.folded #fold::before{order:2;flex:none}
 body.full.folded #top>:is(#which,#find,#offlineopen){display:none}body.full.folded #top>:is(#old,#viewing,#onmap:not([hidden])){flex:1 1 100%;margin:4px 0}body.full.folded #top>#viewing[hidden],body.full.folded #top>#old[hidden]{display:none}
 body.full.folded #top #views{min-height:34px;margin:0;padding:0 12px}body.full.folded #mapbar,body.full.folded #pick .lab{margin:0}body.full.folded #pick .lab{gap:12px}
-@media (max-width:760px){body.full.folded #top{width:auto;padding:max(4px,calc(1px + var(--top))) calc(10px + var(--right)) 4px calc(10px + var(--left));gap:6px}body.full.folded #fold{height:22px}
+@media (max-width:760px){body.full #top{left:calc(8px + var(--left));right:calc(8px + var(--right));top:calc(8px + var(--top));padding:10px;border-width:1px;border-radius:16px}body.full:not(.folded) #top{padding-bottom:0}body.full:not(.folded) #top>h1{display:none}body.full:not(.folded) #top::before{content:"";float:right;width:84px;height:40px}
+body.full.folded #top{right:auto;padding:4px 5px 4px 4px;gap:5px}body.full.folded #top:has(#onmap:not([hidden]),#viewing:not([hidden]),#old:not([hidden])){right:calc(8px + var(--right))}body.full.folded #fold{height:22px}
 body.full.folded #top #views{width:36px;min-height:36px;padding:0;justify-content:center}body.full.folded #views span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-body.full.folded #sync{top:max(6px,calc(3px + var(--top)));min-height:32px}}
-@media (max-width:374px){body.full.folded #top{gap:5px}body.full.folded #top #era button{padding:2px 6px;font-size:.75rem}}
+body.full #sync{top:calc(13px + var(--top));right:calc(17px + var(--right));min-height:36px}body.full.folded #sync{right:calc(8px + var(--right));background:color-mix(in srgb,var(--card) var(--tint),transparent);border-color:#4cc9ff40;box-shadow:0 4px 18px #0005;-webkit-backdrop-filter:blur(4px) var(--dim);backdrop-filter:blur(4px) var(--dim)}}
+@media (max-width:374px){body.full.folded #top #era button{padding:2px 6px;font-size:.75rem}}@media (max-width:349px){body.full.folded #sync{font-size:0;gap:0;padding:12px}}
 body.split #cards header{position:sticky;top:-2px;z-index:3;margin:0 -6px 12px;padding:10px 6px 8px;background:var(--page)}
 @media (max-width:360px){#offliner .set{gap:6px;flex-wrap:nowrap}#offliner .set button{padding:8px 10px;font-size:.875rem;white-space:nowrap}}
 </style>
