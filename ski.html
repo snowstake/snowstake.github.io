@@ -33,7 +33,7 @@ dialog>div{padding:12px 14px}#map{flex:1;min-height:200px;padding:0;background:v
 .pin::before{content:"";position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#257de0;border:2px solid #fff;box-shadow:0 0 3px #000}.pin.top::before{background:#f47230}
 #syncer{width:min(520px,96vw);height:fit-content;max-height:94dvh;overflow:auto}#syncer .set{margin:10px 0}#code{width:100%;font-family:ui-monospace,monospace}#syncer p{margin:0 0 10px}#viewing{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}#viewing[hidden]{display:none}
 #syncer .way2{display:block;width:100%;text-align:left;margin:0 0 10px;padding:10px 14px;border-radius:12px;border-color:#4cc9ff55}.way2 b{display:block;font-weight:600}.way2 small{display:block;color:var(--ink2);font-size:.8125rem;line-height:1.4;margin-top:2px}
-#remover,#updater{width:min(400px,92vw);height:fit-content;padding:6px}#updater p{margin:8px 0 16px}#updater .set{justify-content:flex-end}#updater :is(button,a){padding:7px 16px;font-size:.9375rem}#updater a{display:flex;align-items:center;border-radius:8px;background:var(--best);color:#06121f;font-weight:600;text-decoration:none}#newer a{font-weight:600}
+#remover,#updater{width:min(400px,92vw);height:fit-content;padding:6px}#updater p{margin:8px 0 16px}#updater .set{justify-content:flex-end}#updater :is(button,a){padding:7px 16px;font-size:.9375rem}#newer a{display:inline-block;padding:8px 16px;border-radius:8px;background:var(--best);color:#06121f;font-weight:600;text-decoration:none}#updater a{display:flex;align-items:center;border-radius:8px;background:var(--best);color:#06121f;font-weight:600;text-decoration:none}#newer a{font-weight:600}
 #offliner{width:min(520px,96vw);height:fit-content;max-height:92dvh}#offliner>div{display:flex;flex-direction:column;gap:12px;padding:18px;overflow:auto}#offliner p{margin:0}#offliner .item{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px}#offliner .item label,#offliner .areas label{display:flex;align-items:center;gap:8px}#offliner .item select{justify-self:start;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}#offliner .areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:2px 10px;max-height:230px;overflow:auto}#offliner .areas label{min-height:36px}#offliner input{width:18px;height:18px;flex:none;accent-color:var(--best)}#offliner progress{width:100%;accent-color:var(--best)}#offliner .maprow{display:flex;align-items:center;gap:8px}#offliner .maprow span{flex:1;min-width:0}#offliner .use{margin-left:auto;color:var(--ink2);font-size:.8125rem;white-space:nowrap}#offliner .maprow progress{width:100%;margin-top:4px}#offliner .maprow small{display:block;color:var(--ink2);font-size:.8125rem}#offliner .maprow button{padding:6px 12px;font-size:.875rem}#offliner .set{justify-content:flex-end}#offliner .set button{padding:8px 16px;font-size:.9375rem}#offliner .yes{background:var(--best);border-color:var(--best);color:#06121f;font-weight:600}
 #feedback{width:min(480px,94vw);height:fit-content}#feedback>div{padding:18px}#feedback p{margin:8px 0 12px}
 #feedback textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;min-height:120px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--page);color:var(--ink);font:inherit}
@@ -1410,7 +1410,7 @@ $('home').onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey)return;e.preventDefaul
 $('views').onclick=()=>{if(chosen){closePlace(()=>$('views').onclick());return}mode=mode==='map'?'table':'map';try{localStorage.setItem('ski-view',mode)}catch{}compare()};
 const fold=on=>{document.body.classList.toggle('folded',on);foldName();$('fold').setAttribute('aria-expanded',!on)};
 $('fold').onclick=()=>fold(!document.body.classList.contains('folded'));fold(innerWidth<=760||innerHeight<=500);
-function about(){$('about').showModal();$('about').scrollTop=0}
+function about(){$('about').showModal();$('about').scrollTop=0;newerApp(true)}
 // The message goes from the reader's own email app: the page has no server to send it
 // Offline use, in the Android app only: what to keep, for which regions and over which connection
 if(globalThis.SnowStakeApp?.keep){
@@ -1599,13 +1599,13 @@ const offerApp=()=>{const app=text=>el('a',{href:APK,textContent:text});
     :['To use Snow Stake like an app on an iPhone or iPad, open this page in Safari, tap Share, then Add to Home Screen. On Android, ',app('get the Snow Stake app'),'.'])};
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installing=e;offerApp()});addEventListener('appinstalled',()=>{installing=null;offerApp()});
 $('install').onclick=async()=>{installing?.prompt();await installing?.userChoice;installing=null;offerApp()};offerApp();
-// In the app: a newer version is said once when the app opens, and stays under About until it is installed. Asked at most every 6 hours.
+// In the app: a newer version is said once when the app opens, and stays under About until it is installed. Asked at most once an hour, and each time About is opened.
 // Versions up to 108 cannot tell which one they are
-async function newerApp(){
+async function newerApp(about){
   if(!globalThis.SnowStakeApp||document.hidden)return;const mine=SnowStakeApp.version?.()||108,KEY='ski-app';let was={};try{was=JSON.parse(localStorage.getItem(KEY))??{}}catch{}
   const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(was))}catch{}};
-  if(!(Date.now()-was.at<6*HOUR)){try{const r=await fetch('https://api.github.com/repos/snowstake/snowstake.github.io/releases/latest'),n=r.ok&&/^android-(\d+)$/.exec((await r.json()).tag_name);if(n){was.newest=+n[1];was.at=Date.now();save()}}catch{}}
-  const out=was.newest>mine,box=$('updater');$('newer').hidden=!out;if(!out)return;
+  if(!(Date.now()-was.at<(about?6e4:HOUR))){try{const r=await fetch('https://api.github.com/repos/snowstake/snowstake.github.io/releases/latest'),n=r.ok&&/^android-(\d+)$/.exec((await r.json()).tag_name);if(n){was.newest=+n[1];was.at=Date.now();save()}}catch{}}
+  const out=was.newest>mine,box=$('updater');const told=SnowStakeApp.version?.();$('newer').hidden=!out&&!told;if(!out){$('newer').replaceChildren(told?`App version 1.${mine}${was.newest?', the newest':''}`:'');return}
   $('newer').replaceChildren(el('a',{href:APK,textContent:`Update the app to version 1.${was.newest}`}));
   if(was.later>=was.newest||document.querySelector('dialog[open]'))return;
   $('updatenote').textContent=`Version 1.${was.newest} of the app is out. Open the downloaded file to install it. Your lists stay.`;$('updatenow').href=APK;
