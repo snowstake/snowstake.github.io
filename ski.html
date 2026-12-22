@@ -34,7 +34,7 @@ dialog>div{padding:12px 14px}#map{flex:1;min-height:200px;padding:0;background:v
 #syncer{width:min(520px,96vw);height:fit-content;max-height:94dvh;overflow:auto}#syncer .set{margin:10px 0}#code{width:100%;font-family:ui-monospace,monospace}#syncer p{margin:0 0 10px}#viewing{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}#viewing[hidden]{display:none}
 #syncer .way2{display:block;width:100%;text-align:left;margin:0 0 10px;padding:10px 14px;border-radius:12px;border-color:#4cc9ff55}.way2 b{display:block;font-weight:600}.way2 small{display:block;color:var(--ink2);font-size:.8125rem;line-height:1.4;margin-top:2px}
 #remover{width:min(400px,92vw);height:fit-content;padding:6px}
-#offliner{width:min(520px,96vw);height:fit-content;max-height:92dvh}#offliner>div{display:flex;flex-direction:column;gap:12px;padding:18px;overflow:auto}#offliner p{margin:0}#offliner .item{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px}#offliner .item label,#offliner .areas label{display:flex;align-items:center;gap:8px}#offliner .item select{justify-self:start;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}#offliner .areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:2px 10px;max-height:230px;overflow:auto}#offliner .areas label{min-height:36px}#offliner input{width:18px;height:18px;flex:none;accent-color:var(--best)}#offliner progress{width:100%;accent-color:var(--best)}#offliner .set{justify-content:flex-end}#offliner .set button{padding:8px 16px;font-size:.9375rem}#offliner .yes{background:var(--best);border-color:var(--best);color:#06121f;font-weight:600}
+#offliner{width:min(520px,96vw);height:fit-content;max-height:92dvh}#offliner>div{display:flex;flex-direction:column;gap:12px;padding:18px;overflow:auto}#offliner p{margin:0}#offliner .item{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px}#offliner .item label,#offliner .areas label{display:flex;align-items:center;gap:8px}#offliner .item select{justify-self:start;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font:inherit}#offliner .areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:2px 10px;max-height:230px;overflow:auto}#offliner .areas label{min-height:36px}#offliner input{width:18px;height:18px;flex:none;accent-color:var(--best)}#offliner progress{width:100%;accent-color:var(--best)}#offliner .maprow{display:flex;align-items:center;gap:8px}#offliner .maprow span{flex:1;min-width:0}#offliner .maprow small{display:block;color:var(--ink2);font-size:.8125rem}#offliner .maprow button{padding:6px 12px;font-size:.875rem}#offliner .set{justify-content:flex-end}#offliner .set button{padding:8px 16px;font-size:.9375rem}#offliner .yes{background:var(--best);border-color:var(--best);color:#06121f;font-weight:600}
 #feedback{width:min(480px,94vw);height:fit-content}#feedback>div{padding:18px}#feedback p{margin:8px 0 12px}
 #feedback textarea{display:block;box-sizing:border-box;width:100%;resize:vertical;min-height:120px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--page);color:var(--ink);font:inherit}
 #feedback textarea:focus{outline:2px solid #4cc9ff;outline-offset:0}#feedback .set{margin:14px 0 0;justify-content:flex-end}#feedback .set button{padding:8px 16px;font-size:.9375rem}#remover p{margin:8px 0 16px}#removemore:not(:empty){margin:0 0 18px}#removemore input{width:100%;margin:0 0 8px;font-family:ui-monospace,monospace}#removemore b{display:block;margin:0 0 6px}#remover .set{justify-content:flex-end}#remover button{padding:7px 16px;font-size:.9375rem}#removeyes{background:#c62f3f;border-color:#c62f3f;color:#fff;font-weight:600}.adds #removeyes{background:var(--best);border-color:var(--best);color:#06121f}
@@ -306,7 +306,7 @@ const REGIONS=Object.fromEntries('AL Alabama,AR Arkansas,DC District of Columbia
 const STARTERS='19291bcc85 88a22ba234 27206747b0 7d855b81e1 3dad9d62b1 ba4944ecd2 eac3283b22 5267096488 0bab310285 03b56bd47b 1185f0916c 3f61859b47 fa7bea0bfe 717fe0e81e b7a200210f d4086b2e9d 2b81205530 ac774efde2 b7cad93e85 d4448911ef'.split(' ');
 // The Android app can keep files for use without a connection (offline.js, android/src/Keep.java). Read again at most every 2 seconds
 let keptAt=0,keptState=null;const keeper=()=>{if(!globalThis.SnowStakeApp?.kept)return null;if(Date.now()-keptAt>2000){keptAt=Date.now();try{keptState=JSON.parse(SnowStakeApp.kept())}catch{keptState=null}}return keptState};
-const away_=()=>keeper()?.online===false;
+const away_=()=>keeper()?.online===false,storedMap=()=>away_()&&!!keeper().sets?.['map-base']?.at;
 const el=(tag,props={},...kids)=>{const e=document.createElement(tag);Object.assign(e,props);e.append(...kids);return e};
 const svg=(tag,attrs={},text)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(text!=null)e.textContent=text;return e};
 // Every amount of snow is in inches here, and shown in inches or centimeters
@@ -1234,8 +1234,9 @@ const HEIGHTS='Heights: <a href="https://github.com/tilezen/joerd/blob/master/do
 // Shows the map for Canada while Canada is in view. Until it has loaded, or if it cannot, the topo map stays
 async function canada(m){try{
   if(feetOn(m)&&!outlines){stateAt(0,0);await outlinesFile}
-  const show=()=>feetOn(m)&&canadaIn(m);
-  if(show()&&!m.feet){await drawing();const layer=await featureLayer.feet('canada');m.feet??=layer}
+  const stored=storedMap(),show=()=>storedMap()||feetOn(m)&&canadaIn(m),as=stored?'kept '+units:'';   // offline, the map the app stored takes the place of every other
+  if(m.feet&&m.feetAs!==as){if(m.hasLayer(m.feet)){m.feet.remove();m.attributionControl.removeAttribution(DRAWN)}m.feet=null}
+  if(show()&&!m.feet){await drawing();const layer=await (stored?featureLayer.feet('canada',units,true):featureLayer.feet('canada'));if(!m.feet){m.feet=layer;m.feetAs=as}}
   if(!m.feet)return;const on=m.hasLayer(m.feet);
   if(show()&&!on){m.feet.addTo(m);m.attributionControl.addAttribution(DRAWN)}else if(!show()&&on){m.feet.remove();m.attributionControl.removeAttribution(DRAWN)}
 }catch{}}
@@ -1284,7 +1285,7 @@ async function showRuns(){runKey.hidden=!runBox.checked;runNote.textContent='';
   try{await drawRuns(big)}catch{if(runsOn(big))runNote.textContent='Ski runs could not be loaded.'}}
 runBox.onchange=()=>{try{localStorage.setItem('ski-runs',runBox.checked?'':'off')}catch{}showRuns()};
 async function showFeatures(){
-  const on=()=>featureBox.checked&&kind!=='terrain';featureRow.hidden=kind==='terrain';featureNote.textContent='';
+  const on=()=>featureBox.checked&&kind!=='terrain'&&!storedMap();featureRow.hidden=kind==='terrain';featureNote.textContent='';
   if(!on()){if(drawn&&big.hasLayer(drawn)){drawn.remove();big.attributionControl.removeAttribution(CREDIT)}return}
   try{await drawing();
     if(!big.getPane('features')){const p=big.createPane('features');p.style.zIndex=250;p.style.pointerEvents='none'}   // above the colors, under the icons
@@ -1297,7 +1298,7 @@ let contours=null,contourAsk=0,contourOn=true;try{contourOn=localStorage.getItem
 const contourBox=el('input',{type:'checkbox',checked:contourOn}),contourNote=el('p',{className:'soft'}),contourRow=el('div',{className:'day next'},el('label',{},contourBox,' Contour lines'),contourNote);contourNote.setAttribute('role','status');
 function dropContours(){if(contours&&big.hasLayer(contours)){contours.remove();big.attributionControl.removeAttribution(HEIGHTS)}}
 async function showContours(){
-  const on=()=>contourBox.checked&&kind!=='terrain'&&big.getZoom()>=10,n=++contourAsk;contourRow.hidden=kind==='terrain';contourNote.textContent='';
+  const on=()=>contourBox.checked&&kind!=='terrain'&&!storedMap()&&big.getZoom()>=10,n=++contourAsk;contourRow.hidden=kind==='terrain';contourNote.textContent='';
   if(!on()){dropContours();return}
   try{if(contours?.unit!==units){dropContours();contours=null;await drawing();const unit=units,layer=await featureLayer.contours('contours',unit);if(n!==contourAsk)return;layer.unit=unit;contours=layer}
     if(!big.getPane('contours')){const p=big.createPane('contours');p.style.zIndex=245;p.style.pointerEvents='none'}   // above the colors, under the roads
@@ -1371,7 +1372,7 @@ function about(){$('about').showModal();$('about').scrollTop=0}
 // Offline use, in the Android app only: what to keep, for which regions and over which connection
 if(globalThis.SnowStakeApp?.keep){
   $('offlinerow').hidden=false;
-  const HOME=new URL('../',location.href).href,NAMES={page:'App',forecasts:'Forecasts',maps:'Forecast map',past:'Recent snow map',depth:'Snow depth map'};
+  const HOME=new URL('../',location.href).href,NAMES={page:'App',forecasts:'Forecasts',maps:'Forecast map',past:'Recent snow map',depth:'Snow depth map',runs:'Ski runs'};
   const chosen_=()=>{try{return {...offline.NONE,...JSON.parse(localStorage.getItem('ski-offline')??'{}')}}catch{return {...offline.NONE}}};
   const size=mb=>mb>=1000?(mb/1000).toFixed(1)+' GB':mb>=10?Math.round(mb)+' MB':Math.max(mb,.1).toFixed(1)+' MB',when=t=>new Date(t).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const get=async u=>{const r=await snowMap.load(u,{cache:'no-cache'});if(!r.ok)throw Error(u+' '+r.status);return r.json()};
@@ -1381,9 +1382,33 @@ if(globalThis.SnowStakeApp?.keep){
   const planOf=(want,f)=>offline.plan(want,HOME,{...f,places:[...new Set(lists().flatMap(l=>l.ids))].map(info).filter(Boolean).map(a=>a.points?{points:Object.values(a.points).map(p=>[p.lat,p.lon])}:{id:a.id,at:[a.lat,a.lon]})});
   let soon;const some=w=>w.forecasts||w.maps||w.past||w.depth;
   offlineSoon=()=>{clearTimeout(soon);soon=setTimeout(async()=>{const want=chosen_();if(!some(want)||away_())return;try{SnowStakeApp.keep(JSON.stringify(planOf(want,await learn())))}catch{}},5000)};   // new places on a list, or a new forecast area
+  // The base map, for one region or around the reader's places. Each download starts only when the reader asks, see offline.js
+  const PLACES='places',REFRESH=183*DAY,titled=w=>w===PLACES?'Around my places':REGIONS[w]??w,partsOf=w=>['roads','terrain'].map(k=>`map-${k}-${w.toLowerCase()}`);
+  const wanted=want=>[PLACES,...want.regions],spotsOf=()=>[...new Set(lists().flatMap(l=>l.ids))].map(info).filter(Boolean).map(a=>a.points?{points:Object.values(a.points).map(p=>[p.lat,p.lon])}:{at:[a.lat,a.lon]});
+  async function setsFor(whats,roadsOnly,version='kept'){await drawing();const f=await learn(),more={...f,places:spotsOf(),library:featureLayer.library},base=keeper()?.sets?.['map-base'];
+    return [...(roadsOnly||!base?.at?['base']:[]),...whats].flatMap(w=>offline.base(w,version,more)).filter(s=>s.files.length&&!(roadsOnly&&s.name.includes('terrain')))}
+  async function getMaps(whats,roadsOnly=false){const t=await get('https://tiles.openfreemap.org/planet'),version=/\/planet\/([^/]+)\//.exec(t.tiles[0])[1];
+    if(!SnowStakeApp.keepMap(JSON.stringify(await setsFor(whats,roadsOnly,version))))throw Error('not taken');keptAt=0}
+  const haveMaps=()=>{const s=keeper()?.sets??{};return Object.keys(s).filter(n=>n.startsWith('map-roads-')&&s[n].at).map(n=>{const w=n.slice(10);return w===PLACES?w:w.toUpperCase()})};
+  const trouble_=()=>askRemove('Could not start the download','Check the connection and try again.','OK',()=>{});
+  // Asked when offline use is saved and part of the map is not there yet
+  async function offerMaps(want){const lacks=wanted(want).filter(w=>!haveMaps().includes(w));if(!lacks.length||!keeper()?.online)return;
+    const few=lacks.slice(0,4),mb=offline.weigh(await setsFor(few));
+    askRemove('Download the base map too?',`Roads, names and terrain under the snow colors: ${few.map(w=>titled(w).toLowerCase()===titled(PLACES).toLowerCase()?'around your places':titled(w)).join(', ')}. About ${size(mb)}${keeper().wifi?'':', without Wi-Fi'}.`+(lacks.length>few.length?' You can download the other regions one by one in Offline use.':''),'Download',()=>getMaps(few).catch(trouble_));$('remover').classList.add('adds')}
+  // Every 6 months: roads and names change, terrain does not
+  async function offerRefresh(){let asked=0;try{asked=+localStorage.getItem('ski-map-asked')||0}catch{}const s=keeper()?.sets??{},have=haveMaps(),old=have.filter(w=>Date.now()-s[partsOf(w)[0]].at>REFRESH);
+    if(!old.length||Date.now()-asked<REFRESH||!keeper().online||document.querySelector('dialog[open]'))return;try{localStorage.setItem('ski-map-asked',Date.now())}catch{}
+    askRemove('Refresh the base map?',`Its roads and names are from ${new Date(Math.min(...old.map(w=>s[partsOf(w)[0]].at))).toLocaleDateString([],{month:'long',year:'numeric'})}. About ${size(old.reduce((t,w)=>t+s[partsOf(w)[0]].bytes/1e6,0))}. You can also do this in Offline use.`,'Refresh',()=>getMaps(old,true).catch(trouble_));$('remover').classList.add('adds')}
+  setTimeout(()=>offerRefresh().catch(()=>{}),8000);
+  function mapRows(box,want){let key='';return()=>{const k=keeper();if(!k)return;const s=k.sets??{},all=[...new Set([...wanted(want),...haveMaps()])],line=w=>{const [r,t]=partsOf(w).map(n=>s[n]);
+      return {w,at:r?.at,mb:((r?.bytes??0)+(t?.bytes??0))/1e6,busy:partsOf(w).includes(k.doing)||!!(r?.waiting||t?.waiting),bad:r?.trouble||t?.trouble}},rows=all.map(line),now_=JSON.stringify([rows,k.online]);if(now_===key)return;key=now_;
+    box.replaceChildren(el('b',{textContent:'Base map'}),el('p',{className:'soft',textContent:'Roads, names and terrain under the snow colors. Trails, lifts and contour lines around your places. Keep the app open while it downloads.'}),
+      ...rows.map(({w,at,mb,busy,bad})=>{const act=(textContent,go)=>{const b=el('button',{textContent,disabled:!k.online,onclick(){b.disabled=true;Promise.resolve(go()).catch(trouble_).finally(()=>{keptAt=0;setTimeout(()=>redo?.(),300)})}});b.setAttribute('aria-label',`${textContent}: ${titled(w)}`);return b};
+        const drop_=el('button',{textContent:'Delete',onclick(){for(const n of partsOf(w))SnowStakeApp.dropMap(n);keptAt=0;redo?.()}});drop_.setAttribute('aria-label',`Delete: ${titled(w)}`);
+        return el('div',{className:'maprow'},el('span',{},titled(w),el('small',{textContent:busy?'Downloading…':bad==='space'?'Not enough space on the phone':bad?'Did not finish':at?`${size(mb)}, ${new Date(at).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'})}`:''})),...(busy?[]:at?[act('Refresh',()=>getMaps([w],true)),drop_]:[act(bad?'Try again':'Download',()=>getMaps([w]))]))}))}}
   let redo,watch;
   function panel(){
-    const want=chosen_(),box=$('offliner').firstElementChild,cost=el('p',{className:'soft'}),state=el('div'),say_=el('p',{className:'soft'});say_.setAttribute('role','status');
+    const want=chosen_(),box=$('offliner').firstElementChild,cost=el('p',{className:'soft'}),maps_=el('div',{className:'item'}),rows=mapRows(maps_,want),state=el('div'),say_=el('p',{className:'soft'});say_.setAttribute('role','status');
     const tick=(key,text)=>el('label',{},el('input',{type:'checkbox',checked:want[key],onchange(e){want[key]=e.target.checked;update()}}),el('b',{textContent:text}));
     const pick=(key,label_,...names)=>{const s=el('select',{onchange(){want[key]=s.value==='1';update()}},...names.map((t,i)=>el('option',{value:String(i),textContent:t})));s.value=want[key]?'1':'0';s.setAttribute('aria-label',label_);return s};
     const NET=['Any connection','Wi-Fi only'],regions=Object.keys(REGIONS).sort((a,b)=>REGIONS[a].localeCompare(REGIONS[b])),ticks_=regions.map(r=>{const i=el('input',{type:'checkbox',checked:want.regions.includes(r),onchange(){want.regions=regions.filter((_,n)=>ticks_[n].checked);update()}});return i});
@@ -1391,26 +1416,26 @@ if(globalThis.SnowStakeApp?.keep){
     const spots_=el('label',{},el('input',{type:'checkbox',checked:want.spots,onchange(e){want.spots=e.target.checked;update()}}),'Also any spot in the regions below'),netA=pick('forecastsWifi','Connection for forecasts',...NET),netB=pick('mapsWifi','Connection for maps',...NET),often=pick('twice','How often the forecast map downloads','Once a day','Twice a day');
     const save=el('button',{className:'yes',textContent:'Save and download'}),drop=el('button',{textContent:'Delete offline data'});
     let turn=0;
-    async function update(){const n=++turn;every.checked=want.regions.length===regions.length;every.indeterminate=!every.checked&&want.regions.length>0;
+    async function update(){const n=++turn;rows();every.checked=want.regions.length===regions.length;every.indeterminate=!every.checked&&want.regions.length>0;
       netA.disabled=!want.forecasts;spots_.firstChild.disabled=!want.forecasts;netB.disabled=!(want.maps||want.past||want.depth);often.disabled=!want.maps;
       const lacks=(want.maps||want.past||want.depth)&&!want.regions.length;save.disabled=!some(want)||lacks;
       if(!some(want)){cost.textContent='Choose what to download.';return}if(lacks){cost.textContent='Choose at least one region for the maps.';return}
       try{const f=await learn();if(n!==turn)return;const c=offline.cost(planOf(want,f),HOME,f.sizes);cost.textContent=c.once>1.5?`About ${size(c.once)} on this phone, and up to ${size(c.month)} of downloads a month.`:''}catch{if(n===turn){cost.textContent='Connect to the internet to change this.';save.disabled=true}}}
-    function status(){const k=keeper();if(!k)return;const sets=Object.entries(k.sets??{}),saved_=chosen_();drop.hidden=!sets.length;
-      state.replaceChildren(...sets.filter(([n])=>n!=='page').map(([n,s])=>el('p',{className:'soft',textContent:`${NAMES[n]}: `+(s.at?`downloaded ${when(s.at)}, ${size(s.bytes/1e6)}`:'not downloaded yet')+(s.trouble==='space'?'. Not enough space on the phone.':s.trouble&&k.doing!==n?'. The last try did not finish; it goes on by itself.':!s.at&&!k.doing&&!k.wifi&&(n==='forecasts'?saved_.forecastsWifi:saved_.mapsWifi)?'. Waiting for Wi-Fi.':'')})),
-        ...(k.doing?[el('p',{textContent:`Downloading ${(NAMES[k.doing]??'').toLowerCase()}: ${k.done} of ${k.total} files`}),el('progress',{max:k.total||1,value:k.done})]:[]),
+    function status(){const k=keeper();if(!k)return;rows();const sets=Object.entries(k.sets??{}),saved_=chosen_();drop.hidden=!sets.length;
+      state.replaceChildren(...sets.filter(([n])=>!['page','runs'].includes(n)&&!n.startsWith('map-')).map(([n,s])=>el('p',{className:'soft',textContent:`${NAMES[n]}: `+(s.at?`downloaded ${when(s.at)}, ${size(s.bytes/1e6)}`:'not downloaded yet')+(s.trouble==='space'?'. Not enough space on the phone.':s.trouble&&k.doing!==n?'. The last try did not finish; it goes on by itself.':!s.at&&!k.doing&&!k.wifi&&(n==='forecasts'?saved_.forecastsWifi:saved_.mapsWifi)?'. Waiting for Wi-Fi.':'')})),
+        ...(k.doing?[el('p',{textContent:`Downloading ${(NAMES[k.doing]??'base map').toLowerCase()}: ${k.done} of ${k.total} files`}),el('progress',{max:k.total||1,value:k.done})]:[]),
         ...(!k.doing&&k.online&&!k.wifi&&sets.some(([,s])=>!s.at)?[el('button',{textContent:'Download now without Wi-Fi',onclick(){SnowStakeApp.keepNow();keptAt=0}})]:[]))}
-    save.onclick=async()=>{save.disabled=true;try{const f=await learn(),ok=SnowStakeApp.keep(JSON.stringify(planOf(want,f)));if(!ok)throw 0;localStorage.setItem('ski-offline',JSON.stringify(want));say_.textContent='Saved. New forecasts download by themselves.'}catch{say_.textContent='Could not save. Try again with a connection.'}save.disabled=false;keptAt=0;status()};
-    drop.onclick=()=>askRemove('Delete offline data?','Your lists stay. Without a connection, only the last forecasts you looked at will open.','Delete',()=>{localStorage.removeItem('ski-offline');SnowStakeApp.keep('{"sets":[]}');keptAt=0;panel()});
+    save.onclick=async()=>{save.disabled=true;try{const f=await learn(),ok=SnowStakeApp.keep(JSON.stringify(planOf(want,f)));if(!ok)throw 0;localStorage.setItem('ski-offline',JSON.stringify(want));say_.textContent='Saved. New forecasts download by themselves.';keptAt=0;offerMaps(want).catch(()=>{})}catch{say_.textContent='Could not save. Try again with a connection.'}save.disabled=false;keptAt=0;status()};
+    drop.onclick=()=>askRemove('Delete offline data?','Your lists stay. Without a connection, only the last forecasts you looked at will open.','Delete',()=>{localStorage.removeItem('ski-offline');SnowStakeApp.keep('{"sets":[]}');SnowStakeApp.dropMap('map-');keptAt=0;panel()});
     box.replaceChildren(el('h2',{id:'offlinetitle',textContent:'Offline use'}),el('p',{className:'soft',textContent:'Downloads new forecasts to this phone by itself, for when there is no connection.'}),state,
       el('div',{className:'item'},tick('forecasts','Forecasts for all my lists'),spots_,netA),
       el('div',{className:'item'},tick('maps','Forecast map'),often,tick('past','Recent snow map'),tick('depth','Snow depth map'),netB),
       el('div',{className:'item'},el('label',{},every,el('b',{textContent:'All regions'})),el('div',{className:'areas'},...regions.map((r,i)=>el('label',{},ticks_[i],REGIONS[r])))),
-      cost,say_,el('div',{className:'set'},drop,el('button',{textContent:'Close',onclick(){$('offliner').close()}}),save));
+      maps_,cost,say_,el('div',{className:'set'},drop,el('button',{textContent:'Close',onclick(){$('offliner').close()}}),save));
     update();status();redo=status}
   $('offlineopen').onclick=()=>{panel();$('offliner').showModal();clearInterval(watch);watch=setInterval(()=>{if(!$('offliner').open)clearInterval(watch);else{keptAt=0;redo()}},1500)};
   // The map changes to what was kept when the connection goes, and back
-  let was=away_();setInterval(()=>{const is=away_();if(is===was)return;was=is;overlay?.remove();overlay=null;if(layers)showTimes?.();if(!is)offlineSoon()},4000);
+  let was=away_();setInterval(()=>{const is=away_();if(is===was)return;was=is;overlay?.remove();overlay=null;if(layers)showTimes?.();if(big){canada(big);showFeatures();showContours();showRuns()}if(!is)offlineSoon()},4000);
   offlineSoon()}
 $('feedbackopen').onclick=()=>{$('feedback').showModal();$('feedbacktext').focus()};$('feedbackno').onclick=()=>$('feedback').close();
 $('feedbackyes').onclick=()=>{const body=$('feedbacktext').value.trim();

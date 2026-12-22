@@ -89,9 +89,21 @@ while time.time() - begun < 240:
     state = json.loads(page("SnowStakeApp.kept()"))
     if state["doing"] is None and all("at" in s for s in state["sets"].values()): break
     time.sleep(3)
-check("all sets are downloaded", len(state["sets"]) == 5 and all("at" in s and "trouble" not in s for s in state["sets"].values()), f"{time.time()-begun:.0f} s {state}")
+check("all sets are downloaded", len(state["sets"]) == 6 and all("at" in s and "trouble" not in s for s in state["sets"].values()), f"{time.time()-begun:.0f} s {state}")
 check("a job is planned", APP in shell("dumpsys jobscheduler") and "KeepJob" in shell("dumpsys jobscheduler"))
 page("caches.keys().then(k=>Promise.all(k.map(c=>caches.delete(c))))")   # so that only the app's own copies are left
+made = page("""(async()=>{const home='https://snowstake.github.io/',t=await fetch('https://tiles.openfreemap.org/planet').then(r=>r.json()),version=/planet\\/([^/]+)\\//.exec(t.tiles[0])[1];
+  const more={outlines:await fetch(home+'ski/regions.json').then(r=>r.json()),places:[{at:[44.53,-72.78]}],library:['https://cdn.jsdelivr.net/npm/maplibre-contour@0.2.0/dist/index.min.js']},sets=['base','RI','places'].flatMap(w=>offline.base(w,version,more));
+  localStorage.setItem('try-road',sets.find(s=>s.name==='map-roads-ri').files.at(-1).replace(version,'another'));localStorage.setItem('try-height',sets.find(s=>s.name==='map-terrain-places').files.at(-1));
+  return [SnowStakeApp.keepMap(JSON.stringify(sets)),sets.map(s=>s.files.length).join()]})()""")
+check("the app takes the base map", isinstance(made, list) and made[0] is True, str(made))
+begun = time.time()
+while time.time() - begun < 240:
+    state = json.loads(page("SnowStakeApp.kept()"))
+    if state["doing"] is None and not any("waiting" in s for s in state["sets"].values()): break
+    time.sleep(3)
+maps = {k: v for k, v in state["sets"].items() if k.startswith("map-")}
+check("the base map is downloaded", len(maps) == 5 and all("at" in s and "trouble" not in s for s in maps.values()), f"{time.time()-begun:.0f} s {maps}")
 shell("cmd connectivity airplane-mode enable; svc wifi disable; svc data disable"); time.sleep(4)
 shell(f"am force-stop {APP}"); shell(f"am start -W -n {APP}/.Main"); time.sleep(15); look("offline")
 check("opens without a connection", page("document.querySelectorAll('#compare tbody tr').length") > 5)
@@ -99,8 +111,17 @@ got = page("""(async()=>{const start=localStorage.getItem('try-start'),file=loca
   return {right:await ask(file+'?v='+encodeURIComponent(start)),old:await ask(file+'?v=2020'),absent:await ask('../values/depth/7/7/7.bin'),state:JSON.parse(SnowStakeApp.kept()).online}})()""")
 check("a kept file opens without a connection", isinstance(got, dict) and got["state"] is False and got["right"][0] == 200 and got["right"][1] > 1000, str(got))
 check("a file of another forecast does not", isinstance(got, dict) and got["old"] == "fails" and got["absent"] == "fails")
+got = page("""(async()=>{const work=`onmessage=async e=>postMessage(await Promise.all(e.data.map(u=>fetch(u).then(async r=>[r.status,(await r.arrayBuffer()).byteLength],()=>'fails'))))`;
+  const w=new Worker(URL.createObjectURL(new Blob([work]))),urls=[localStorage.getItem('try-road'),localStorage.getItem('try-height'),'https://tiles.openfreemap.org/planet','https://tiles.openfreemap.org/fonts/Noto Sans Bold/0-255.pbf','https://cdn.jsdelivr.net/npm/maplibre-contour@0.2.0/dist/index.min.js','https://tiles.openfreemap.org/planet/another/14/1/1.pbf'];
+  const inWorker=await new Promise((done,fail)=>{w.onmessage=e=>done(e.data);w.onerror=()=>fail(Error('worker'));w.postMessage(urls)});
+  const inPage=await Promise.all(urls.map(u=>fetch(u).then(async r=>[r.status,(await r.arrayBuffer()).byteLength],()=>'fails')));return {inWorker,inPage}})()""")
+for where in ("inWorker", "inPage"):
+    g = got.get(where) if isinstance(got, dict) else None
+    check(f"the base map opens without a connection ({where})", bool(g) and all(v != "fails" and v[0] == 200 and v[1] > 50 for v in g[:5]) and g[5] != "fails" and g[5][0] == 504, str(got))
 shell("cmd connectivity airplane-mode disable; svc wifi enable; svc data enable"); time.sleep(15)
-page("""SnowStakeApp.keep('{"sets":[]}')"""); time.sleep(4)
+page("""SnowStakeApp.keep('{"sets":[]}')"""); time.sleep(3)
+check("the base map stays when the forecasts go", sorted(json.loads(page("SnowStakeApp.kept()"))["sets"]) == sorted(maps))
+page("SnowStakeApp.dropMap('map-')"); time.sleep(4)
 check("offline data can be deleted", json.loads(page("SnowStakeApp.kept()"))["sets"] == {} and shell(f"run-as {APP} ls no_backup/keep").strip() == "plan.json", shell(f"run-as {APP} ls no_backup/keep"))
 shell("input keyevent 3"); time.sleep(2); look("home")
 print("problems:", bad); sys.exit(bool(bad))

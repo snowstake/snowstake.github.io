@@ -71,7 +71,7 @@ def offline_sizes():
     if not data.is_dir():
         return
     folders = [SITE, SITE / "ski", SITE / "ski" / "leaflet", data]
-    for top in (data / "any", *(SITE / kind / name for kind in ("tiles", "values") for name in ("past-1day", "past-2day", "past-3day", "depth"))):
+    for top in (data / "any", SITE / "ski" / "runs", *(SITE / kind / name for kind in ("tiles", "values") for name in ("past-1day", "past-2day", "past-3day", "depth"))):
         folders += [top, *(d for d in top.rglob("*") if d.is_dir())]
     sizes = {f.relative_to(SITE).as_posix(): {p.name: p.stat().st_size for p in f.iterdir() if p.is_file()} for f in folders if f.is_dir()}
     (data / "sizes.json").write_text(json.dumps({("" if k == "." else k): v for k, v in sizes.items() if v}, separators=(",", ":")), encoding="utf8")

@@ -10,7 +10,7 @@ const box = (w, s, e, n) => [[w, s, e - w, 0, 0, n - s, w - e, 0].map(v => Math.
 const more = { places: [{ id: "0123456789", at: [50, -123] }, { points: [[45, -110], [45.1, -110.1]] }], outlines: { CO: box(-109.05, 37, -102.05, 41), AK: box(-150, 60, -145, 64) }, grids: [one("", lambert)], days: [1, 2, 3] };
 const home = "https://example.org/", want = { ...offline.NONE, forecasts: true, maps: true, past: true, depth: true, regions: ["CO"] };
 const { sets } = offline.plan(want, home, more), files = name => new Set(sets.find(s => s.name === name).files);
-assert.deepEqual(sets.map(s => [s.name, s.wifi, s.hours]), [["page", false, 12], ["forecasts", false, 12], ["maps", true, 24], ["past", true, 24], ["depth", true, 24]]);
+assert.deepEqual(sets.map(s => [s.name, s.wifi, s.hours]), [["page", false, 12], ["forecasts", false, 12], ["maps", true, 24], ["runs", true, 24], ["past", true, 24], ["depth", true, 24]]);
 for (const s of sets) assert.equal(new Set(s.files).size, s.files.length, s.name);
 // every square that any spot of the region needs
 for (let lat = 37.01; lat < 41; lat += .07) for (let lon = -109; lon < -102.1; lon += .07) {
@@ -26,4 +26,17 @@ assert.deepEqual(offline.plan(offline.NONE, home, more).sets, []);
 assert.deepEqual(offline.few(hours).map(i => hours[i]), [0, 6, 12, 18, 24, 30, 36, 42, 48, 72, 96, 120, 144, 168, 192, 216, 240, 264, 288, 312, 336, 360]);
 const c = offline.cost({ sets: [{ name: "maps", hours: 24, files: [home + "a/b.bin", home + "a/none.bin"] }] }, home, { a: { "b.bin": 2e6 } });
 assert.deepEqual([c.once, c.month], [2, 60]);
+// The base map: each set is one download within OpenFreeMap's limits, however large the region or long the list
+const outlines = JSON.parse(await readFile("site/ski/regions.json", "utf8").catch(() => readFile("regions.json", "utf8")));
+const busy = [...Array(300)].map((_, i) => ({ at: [35 + i % 20 * .7, -120 + Math.floor(i / 20) * 3] }));
+for (const [what, places] of [...Object.keys(outlines).map(r => [r, []]), ["places", more.places], ["places", busy], ["base", []]]) {
+  const got = offline.base(what, "20261220_080001_pt", { outlines, places, library: ["https://cdn.jsdelivr.net/npm/x.js"] });
+  for (const s of got) {
+    assert(s.files.length > 0 && s.files.length <= 3000 && s.most <= (s.name.includes("terrain") ? 200e6 : 50e6), what + " " + s.name + " " + s.files.length);
+    assert(/^map-[a-z-]{1,30}$/.test(s.name) && new Set(s.files).size === s.files.length, s.name);
+  }
+  assert(offline.weigh(got) > 0);
+}
+const spot = offline.base("places", "v", { places: [{ at: [44.53, -72.78] }] })[0].files;
+assert(spot.includes("https://tiles.openfreemap.org/planet/v/14/4879/5925.pbf") || spot.some(f => f.includes("/14/")));
 console.log("ok");

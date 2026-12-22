@@ -210,6 +210,11 @@ public class Main extends Activity {
         @JavascriptInterface public String kept() {
             try { return keep.state().toString(); } catch (JSONException e) { return "{}"; }
         }
+        /** Downloads parts of the base map, or deletes them; only when the reader asks */
+        @JavascriptInterface public boolean keepMap(String sets) {
+            try { keep.map(sets); return true; } catch (JSONException | IOException e) { return false; }
+        }
+        @JavascriptInterface public void dropMap(String start) { keep.unmap(start); }
         /** Downloads now, whatever the connection */
         @JavascriptInterface public void keepNow() { keep.start(true); }
 

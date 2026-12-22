@@ -9,19 +9,19 @@ globalThis.offline = (() => {
   // The steps of the running totals that the far view uses offline: every 6 hours for 2 days, then every day. The ones between are evened out
   const few = hours => hours.map((h, i) => [h, i]).filter(([h, i]) => h <= 48 ? h % 6 === 0 : h % 24 === 0 || i === hours.length - 1).map(([, i]) => i);
 
-  // Points about 15 km apart in a region, and along its border. rings: as in regions.json, steps of 0.0001 degrees
-  function points(rings) {
+  // Points in a region, so many degrees apart, and along its border. rings: as in regions.json, steps of 0.0001 degrees
+  function points(rings, step = .15) {
     const out = [], lines = rings.map(r => { let x = 0, y = 0; const l = []; for (let i = 0; i < r.length; i += 2) l.push([(x += r[i]) / 1e4, (y += r[i + 1]) / 1e4]); return l });
     for (const l of lines) l.forEach(([x, y], i) => {
-      const [p, q] = l[(i + 1) % l.length], n = Math.ceil(Math.max(Math.abs(p - x), Math.abs(q - y)) / .15) || 1;
+      const [p, q] = l[(i + 1) % l.length], n = Math.ceil(Math.max(Math.abs(p - x), Math.abs(q - y)) / step) || 1;
       for (let k = 0; k < n; k++) out.push([y + (q - y) * k / n, x + (p - x) * k / n]);
     });
     const ys = lines.flat().map(p => p[1]), low = Math.min(...ys), high = Math.max(...ys);
-    for (let y = Math.ceil(low / .15) * .15; y <= high; y += .15) {
+    for (let y = Math.ceil(low / step) * step; y <= high; y += step) {
       const cuts = [];
       for (const l of lines) l.forEach(([x, a], i) => { const [p, b] = l[(i + 1) % l.length]; if (a > y !== b > y) cuts.push(x + (y - a) / (b - a) * (p - x)) });
       cuts.sort((a, b) => a - b);
-      for (let i = 0; i + 1 < cuts.length; i += 2) for (let x = Math.ceil(cuts[i] / .15) * .15; x <= cuts[i + 1]; x += .15) out.push([y, x]);
+      for (let i = 0; i + 1 < cuts.length; i += 2) for (let x = Math.ceil(cuts[i] / step) * step; x <= cuts[i + 1]; x += step) out.push([y, x]);
     }
     return out;
   }
@@ -82,12 +82,43 @@ globalThis.offline = (() => {
     }
     const wide = [...Array(4)].flatMap((_, i) => { const z = i + 3, all = sheets(z < 6 ? grid() : area, z); return [...all].map(s => z + "/" + s) }).concat([...sheets(area, 7)].map(s => "7/" + s));
     const pictures = k => [`${home}values/${k}/ok`, ...wide.map(s => `${home}tiles/${k}/${s}.png`), ...[...sheets(area, 7)].map(s => `${home}values/${k}/${s}.bin`)];
+    if (want.maps || want.past || want.depth) {   // ski runs and summits of our own; they are read again only when their list has changed
+      const near = [...area, ...more.places.flatMap(p => p.points ?? [p.at])], cells = new Set(near.map(([lat, lon]) => `${Math.floor(lat / .5)}_${Math.floor(lon / .5)}`));
+      add("runs", ski + "runs/index.json", want.mapsWifi, 24, [ski + "runs/index.json", ...[...cells].map(c => `${ski}runs/${c}.json`)]);
+    }
     if (want.past) add("past", home + "info.json", want.mapsWifi, 24, more.days.flatMap(d => pictures(`past-${d}day`)));
     if (want.depth) add("depth", home + "info.json", want.mapsWifi, 24, pictures("depth"));
     return { sets };
   }
   // Points all over the part of the world the maps cover, for the far view
   const grid = () => { const out = []; for (let y = 24; y <= 72; y += 2) for (let x = -179; x <= -52; x += 3) out.push([y, x]); return out };
+
+  // ---- The base map: what features.js draws, from OpenFreeMap and the Terrain Tiles on AWS. Each set is one download that the reader
+  // starts, within OpenFreeMap's limits for apps: at most 3,000 tiles and 50 MB (https://openfreemap.org/tos/). See docs/offline-app-plan.md
+  const ROADS = "https://tiles.openfreemap.org/", TERRAIN = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/", MOST = 3000;
+  const roads = (version, list) => list.map(s => `${ROADS}planet/${version}/${s}.pbf`), heights = list => list.map(s => `${TERRAIN}${s}.png`);
+  const deep = (list, from, to) => { const out = []; for (let z = from; z <= to; z++) out.push(...[...sheets(list, z)].map(s => z + "/" + s)); return out };
+  // The deepest zoom at which all the tiles of an area stay within a number
+  function fit(list, from, to, most) { let got = []; for (let z = from; z <= to; z++) { const next = got.concat(deep(list, z, z)); if (next.length > most) break; got = next } return got }
+  // Everything around a spot, so many km each way
+  const around = (list, km) => list.flatMap(([lat, lon]) => { const out = [], y = km / 111, x = y / Math.cos(lat * Math.PI / 180); for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) out.push([lat + y * j / 4, lon + x * i / 4]); return out });
+  // One region's sets, or with "places" the ones close to the reader's places. version: of OpenFreeMap's tiles, from its /planet
+  function base(what, version, more) {
+    if (what === "base") return [{ name: "map-base", version, most: 50e6, files: [ROADS + "planet", ...more.library, ...["Regular", "Bold", "Italic"].flatMap(f => ["0-255", "256-511", "8192-8447"].map(r => `${ROADS}fonts/Noto%20Sans%20${f}/${r}.pbf`)),
+      ...roads(version, deep(grid(), 0, 4)), ...heights(deep(grid(), 0, 4))] }];
+    const id = what.toLowerCase();
+    if (what === "places") {
+      const spots = more.places.map(p => p.at ?? p.points[0]);
+      const first = tries => { let l; for (const [a, b, km] of tries) if ((l = deep(around(spots, km), a, b)).length <= MOST) return l; return l.slice(0, MOST) };
+      const tiles = first([[12, 14, 7], [12, 14, 4], [12, 13, 4], [12, 12, 3]]), high = first([[11, 12, 7], [11, 12, 4], [11, 11, 4]]);
+      return [{ name: "map-roads-" + id, version, most: 50e6, files: roads(version, tiles) }, { name: "map-terrain-" + id, version: "1", most: 200e6, files: heights(high) }];
+    }
+    const area = points(more.outlines[what] ?? [], .06);
+    return [{ name: "map-roads-" + id, version, most: 50e6, files: roads(version, fit(area, 5, 11, MOST)) }, { name: "map-terrain-" + id, version: "1", most: 100e6, files: heights(fit(area, 5, 10, 1000)) }];
+  }
+  // Megabytes, roughly: from samples in Colorado and Vermont, December 2026
+  const WEIGHT = [150e3, 65e3, 130e3, 35e3, 8e3];   // the far view; terrain of a region, and close to places; roads of a region, and close to places
+  const weigh = sets => sets.reduce((t, s) => t + Math.min(s.files.length * WEIGHT[s.name === "map-base" ? 0 : (s.name.includes("terrain") ? 1 : 3) + s.name.endsWith("places")], s.most), 0) / 1e6;
 
   // Megabytes of each set, and per month. sizes: from build.py, {folder: {file: bytes}}
   function cost(plan, home, sizes) {
@@ -98,9 +129,9 @@ globalThis.offline = (() => {
         const path = f.startsWith(home) ? f.slice(home.length) : "", cut = path.lastIndexOf("/");
         b += sizes[path.slice(0, cut)]?.[path.slice(cut + 1)] ?? 0;
       }
-      out[s.name] = b / 1e6; month += b / 1e6 * (s.name === "page" ? 60 : 30 * 24 / s.hours);
+      out[s.name] = b / 1e6; month += b / 1e6 * (s.name === "page" ? 60 : s.name === "runs" ? 1 : 30 * 24 / s.hours);
     }
     return { sets: out, once: Object.values(out).reduce((a, b) => a + b, 0), month };
   }
-  return { plan, cost, few, points, squares, sheets, NONE };
+  return { plan, cost, base, weigh, few, points, squares, sheets, NONE };
 })();

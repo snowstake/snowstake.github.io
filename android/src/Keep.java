@@ -41,9 +41,14 @@ import org.json.JSONObject;
  * {"sets":[{"name","check","wifi","hours","files":[addresses]}]}. A set is downloaded again when its check file has changed, but not
  * sooner than so many hours after the last time. It takes the place of the earlier copy only once all of it has arrived, so the
  * files of a set always belong together.
+ *
+ * The base map is apart from that: its sets ("map-...") are downloaded only when the reader asks, at most 4 files at a time, and stay
+ * until the reader deletes or refreshes them. OpenFreeMap asks for this, see docs/offline-app-plan.md.
  */
 final class Keep {
-    static final String[] FROM = {"https://snowstake.github.io/", "https://raw.githubusercontent.com/snowstake/snowstake.github.io/status/"};
+    static final String[] FROM = {"https://snowstake.github.io/", "https://raw.githubusercontent.com/snowstake/snowstake.github.io/status/",
+        "https://tiles.openfreemap.org/", "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/", "https://cdn.jsdelivr.net/npm/"};
+    static final int OWN = 2;   // the first ones are our own
     static final int AT_ONCE = 4, ANY = 1, WIFI = 2;
     static final long HOUR = 3600_000L;
     private static Keep only;
@@ -52,6 +57,7 @@ final class Keep {
     final File root;
     private JSONObject plan = new JSONObject();
     private String planText;
+    private final List<JSONObject> asked = new ArrayList<>();   // sets of the base map that the reader just asked for
     private final Map<String, Copy> copies = new HashMap<>();
     private boolean busy, again, forced;
     private volatile boolean stop;
@@ -85,6 +91,8 @@ final class Keep {
         root.mkdirs();
         try { planText = read(new File(root, "plan.json")); plan = new JSONObject(planText); } catch (IOException | JSONException none) { }
         for (JSONObject set : sets()) load(set.optString("name"));
+        File[] all = root.listFiles(File::isDirectory);
+        if (all != null) for (File f : all) if (f.getName().startsWith("map-")) load(f.getName());
     }
 
     // ---- What the page asks
@@ -108,12 +116,39 @@ final class Keep {
             write(new File(root, "plan.json"), text);
             plan = next;
             trouble.clear();
-            for (String name : new ArrayList<>(copies.keySet())) if (!names.contains(name)) copies.remove(name);
+            for (String name : new ArrayList<>(copies.keySet())) if (!names.contains(name) && !name.startsWith("map-")) copies.remove(name);
             stop = true;            // what is running belongs to the old plan
             if (busy) again = true;
         }
         schedule();
         start(false);
+    }
+
+    /** Downloads sets of the base map: [{"name","version","most" (bytes),"files"}]. What is there of the same version stays. */
+    void map(String text) throws JSONException, IOException {
+        JSONArray list = new JSONArray(text);
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject set = list.getJSONObject(i);
+            if (!set.getString("name").matches("map-[a-z-]{1,30}") || !set.getString("version").matches("[A-Za-z0-9_]{1,40}")) throw new JSONException("name");
+            JSONArray files = set.getJSONArray("files");
+            for (int k = 0; k < files.length(); k++) place(root, files.getString(k));
+        }
+        synchronized (this) {
+            for (int i = 0; i < list.length(); i++) { asked.add(list.getJSONObject(i)); trouble.remove(list.getJSONObject(i).getString("name")); }
+            if (busy) again = true;
+        }
+        start(false);
+    }
+
+    /** Deletes sets of the base map whose names start with this */
+    void unmap(String start) {
+        synchronized (this) {
+            for (String name : new ArrayList<>(copies.keySet())) if (name.startsWith("map-") && name.startsWith(start)) copies.remove(name);
+            for (int i = asked.size() - 1; i >= 0; i--) if (asked.get(i).optString("name").startsWith(start)) asked.remove(i);
+            for (String name : new ArrayList<>(trouble.keySet())) if (name.startsWith("map-") && name.startsWith(start)) trouble.remove(name);
+            if (doing != null && doing.startsWith("map-") && doing.startsWith(start)) { stop = true; again = true; }
+        }
+        new Thread(this::tidy).start();
     }
 
     JSONObject state() throws JSONException {
@@ -127,6 +162,17 @@ final class Keep {
                 JSONObject one = new JSONObject();
                 if (copy != null) one.put("at", copy.at).put("bytes", copy.bytes);
                 if (trouble.get(name) != null) one.put("trouble", trouble.get(name));
+                all.put(name, one);
+            }
+            Set<String> maps = new HashSet<>(copies.keySet());
+            maps.addAll(trouble.keySet());
+            for (JSONObject set : asked) maps.add(set.optString("name"));
+            for (String name : maps) if (name.startsWith("map-")) {
+                Copy copy = copies.get(name);
+                JSONObject one = new JSONObject();
+                if (copy != null) one.put("at", copy.at).put("bytes", copy.bytes);
+                if (trouble.get(name) != null) one.put("trouble", trouble.get(name));
+                for (JSONObject set : asked) if (name.equals(set.optString("name"))) one.put("waiting", true);
                 all.put(name, one);
             }
         }
@@ -144,10 +190,12 @@ final class Keep {
     }
     static boolean free(NetworkCapabilities c) { return c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED); }
 
-    /** The kept copy of an address, when there is no connection or the page asks for it with "kept"; null to go to the network */
+    /** The kept copy of an address, when there is no connection or the page asks for it with "kept"; null to go to the network.
+     *  Without a connection the map shows a coarser tile in place of one that is not kept: for pictures after "not found", for
+     *  roads only after another error, as "not found" means an empty tile there */
     WebResourceResponse answer(Uri to, String method) {
         if (!"GET".equals(method) || copies.isEmpty()) return null;
-        String url = to.toString().replaceAll("[?#].*", "");
+        String url = same(to.toString().replaceAll("[?#].*", ""));
         if (url.endsWith("/ski/")) url += "index.html";
         boolean ours = false;
         for (String f : FROM) ours |= url.startsWith(f);
@@ -157,12 +205,13 @@ final class Keep {
         synchronized (this) {
             for (Copy c : copies.values()) if ((c.files.contains(url) || c.none.contains(url)) && (of == null || c.start.isEmpty() || of.startsWith(c.start)) && (best == null || c.at > best.at)) best = c;
         }
-        if (best == null) return null;
+        if (best == null && (own(url) || net() != null)) return null;
         Map<String, String> head = new HashMap<>();
         head.put("Access-Control-Allow-Origin", "*");
         head.put("Cache-Control", "no-store");
-        head.put("X-Kept", String.valueOf(best.at));
-        if (best.none.contains(url)) return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", head, new java.io.ByteArrayInputStream(new byte[0]));
+        if (best != null) head.put("X-Kept", String.valueOf(best.at));
+        if (best == null && url.endsWith(".pbf")) return new WebResourceResponse("text/plain", "utf-8", 504, "Not kept", head, new java.io.ByteArrayInputStream(new byte[0]));
+        if (best == null || best.none.contains(url)) return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", head, new java.io.ByteArrayInputStream(new byte[0]));
         try { return new WebResourceResponse(type(url), text(url) ? "utf-8" : null, 200, "OK", head, new FileInputStream(place(best.dir, url))); }
         catch (IOException gone) { return null; }
     }
@@ -208,21 +257,24 @@ final class Keep {
         try {
             while (true) {
                 List<JSONObject> list;
-                synchronized (this) { list = sets(); }
+                synchronized (this) { list = new ArrayList<>(asked); list.addAll(sets()); }
                 for (JSONObject set : list) {
                     if (stop) break;
                     String name = set.optString("name");
                     NetworkCapabilities net = net();
                     if (net == null) { fine = false; break; }
-                    if (!now && set.optBoolean("wifi", true) && !free(net)) continue;
-                    try { refresh(set, now); synchronized (this) { trouble.remove(name); } }
+                    boolean map = name.startsWith("map-");
+                    if (!now && !map && set.optBoolean("wifi", true) && !free(net)) continue;
+                    try { refresh(set, now); synchronized (this) { trouble.remove(name); asked.remove(set); } }
                     catch (IOException | JSONException e) {
                         fine = false;
-                        if (!stop) synchronized (this) { trouble.put(name, root.getUsableSpace() < 50_000_000 ? "space" : "network"); }
+                        if (!stop) synchronized (this) { asked.remove(set); trouble.put(name, root.getUsableSpace() < 50_000_000 ? "space" : "network"); }
                     }
                 }
                 synchronized (this) {
                     if (again) { again = false; stop = false; now = forced; forced = false; continue; }
+                    for (JSONObject set : asked) trouble.put(set.optString("name"), "network");   // the connection went away: the reader has to ask again, a background run must not go on with it
+                    asked.clear();
                     busy = false;
                     break;
                 }
@@ -233,22 +285,23 @@ final class Keep {
     }
 
     private void refresh(JSONObject set, boolean now) throws IOException, JSONException {
-        String name = set.getString("name"), check = set.getString("check");
+        String name = set.getString("name"), check = set.optString("check", null);
+        long most = set.optLong("most", Long.MAX_VALUE);
         List<String> files = new ArrayList<>();
         JSONArray a = set.getJSONArray("files");
         for (int i = 0; i < a.length(); i++) files.add(a.getString(i));
-        if (!files.contains(check)) files.add(check);
+        if (check != null && !files.contains(check)) files.add(check);
         Copy had;
         synchronized (this) { had = copies.get(name); }
-        boolean whole = had != null;
-        if (whole) for (String f : files) if (!had.files.contains(f) && !had.none.contains(f)) { whole = false; break; }
+        boolean whole = had != null && check != null;
+        if (whole) for (String f : files) if (!had.files.contains(same(f)) && !had.none.contains(same(f))) { whole = false; break; }
         if (whole && !now && System.currentTimeMillis() - had.at < (set.optLong("hours", 12) - 3) * HOUR) return;
         for (int go = 0; ; go++) {
-            String version = version(check);
+            String version = check == null ? set.getString("version") : version(check);
             if (whole && version.equals(had.version)) return;
             doing = name; done.set(0); total = files.size();
             File next = new File(root, name + "/" + version + "-new"), ready = new File(root, name + "/" + version + "-" + Long.toString(System.currentTimeMillis(), 36));
-            Set<String> none = new HashSet<>();
+            Set<String> none = new HashSet<>(), left = new HashSet<>();   // left: over the limit of one download
             AtomicLong bytes = new AtomicLong();
             ExecutorService pool = Executors.newFixedThreadPool(AT_ONCE);
             try {
@@ -257,7 +310,8 @@ final class Keep {
                 for (String url : files) all.add(pool.submit(() -> {
                     File to = place(next, url);
                     boolean there = to.isFile();
-                    if (!there && same != null && same.files.contains(url)) {
+                    if (!there && bytes.get() >= most) { synchronized (left) { left.add(url); } done.incrementAndGet(); return false; }
+                    if (!there && same != null && same.files.contains(same(url))) {
                         File old = place(same.dir, url);
                         if (old.isFile()) { to.getParentFile().mkdirs(); Files.copy(old.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING); there = true; }
                     }
@@ -271,13 +325,14 @@ final class Keep {
                     catch (InterruptedException | java.util.concurrent.ExecutionException e) { throw new IOException(files.get(i), e.getCause()); }
                 }
             } finally { pool.shutdownNow(); }
-            if (none.contains(check)) throw new IOException("no " + check);
-            if (!version(check).equals(version)) { if (go == 2) throw new IOException("changing"); erase(next); continue; }   // a new forecast came in between
+            if (check != null && none.contains(check)) throw new IOException("no " + check);
+            if (check != null && !version(check).equals(version)) { if (go == 2) throw new IOException("changing"); erase(next); continue; }   // a new forecast came in between
             files.removeAll(none);
+            none.removeAll(left);
             String start = "";
-            if (check.endsWith(".json")) try { start = new JSONObject(read(place(next, check))).optString("start"); } catch (JSONException list) { }
+            if (check != null && check.endsWith(".json")) try { start = new JSONObject(read(place(next, check))).optString("start"); } catch (JSONException list) { }
             JSONObject about = new JSONObject().put("version", version).put("start", start).put("at", System.currentTimeMillis()).put("bytes", bytes.get())
-                .put("none", new JSONArray(none)).put("files", new JSONArray(files));
+                .put("none", names(none)).put("files", names(files));
             write(new File(next, "about.json"), about.toString());
             if (stop) throw new IOException("stopped");
             if (!next.renameTo(ready)) throw new IOException("rename");
@@ -286,6 +341,8 @@ final class Keep {
             return;
         }
     }
+
+    private static JSONArray names(Iterable<String> urls) { JSONArray a = new JSONArray(); for (String u : urls) a.put(same(u)); return a; }
 
     private String version(String check) throws IOException {
         try (InputStream in = open(check, String.valueOf(System.currentTimeMillis()))) {
@@ -322,7 +379,7 @@ final class Keep {
     }
 
     private InputStream open(String url, String version) throws IOException {
-        HttpURLConnection c = (HttpURLConnection) new URL(url.replaceAll("index\\.html$", "") + "?v=" + version).openConnection();
+        HttpURLConnection c = (HttpURLConnection) new URL(own(url) ? url.replaceAll("index\\.html$", "") + "?v=" + version : url).openConnection();
         c.setConnectTimeout(20_000); c.setReadTimeout(30_000); c.setUseCaches(false);
         c.setRequestProperty("User-Agent", "SnowStake-Android");
         int code = c.getResponseCode();
@@ -340,11 +397,20 @@ final class Keep {
         return out;
     }
 
+    static boolean own(String url) { for (int i = 0; i < OWN; i++) if (url.startsWith(FROM[i])) return true; return false; }
+
+    /** The name an address is kept under. OpenFreeMap's tiles have their date in it, and regions downloaded on different days fit together */
+    static String same(String url) {
+        if (!url.startsWith(FROM[2])) return url;
+        return url.equals(FROM[2] + "planet") ? FROM[2] + "planet.json" : url.replaceFirst("/planet/[^/]+/(?=\\d+/\\d+/\\d+\\.pbf$)", "/planet/kept/");
+    }
+
     /** Where an address is kept below a folder. Only addresses of the page, and never outside the folder. */
-    static File place(File dir, String url) throws IOException {
+    static File place(File dir, String address) throws IOException {
+        String url = same(address);
         for (int i = 0; i < FROM.length; i++) if (url.startsWith(FROM[i])) {
             String path = url.substring(FROM[i].length());
-            if (path.matches("[A-Za-z0-9_][A-Za-z0-9_./-]*") && !path.contains("..") && !path.contains("//") && !path.endsWith("/")) return new File(dir, i + "/" + path);
+            if (path.matches("[A-Za-z0-9_@][A-Za-z0-9_.@%/-]*") && !path.contains("..") && !path.contains("//") && !path.endsWith("/")) return new File(dir, i + "/" + path);
         }
         throw new IOException("not kept: " + url);
     }
@@ -365,7 +431,7 @@ final class Keep {
             File[] all = root.listFiles(File::isDirectory);
             if (all == null) return;
             for (File dir : all) {
-                if (!names.contains(dir.getName())) { erase(dir); continue; }
+                if (dir.getName().startsWith("map-") ? !copies.containsKey(dir.getName()) && !trouble.containsKey(dir.getName()) : !names.contains(dir.getName())) { erase(dir); continue; }
                 Copy copy = copies.get(dir.getName());
                 File newest = null;
                 File[] inside = dir.listFiles(File::isDirectory);
