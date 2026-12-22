@@ -7,8 +7,8 @@ globalThis.snowMap = (() => {
   async function load(url, options, waits = [500, 1500]) {
     for (let i = 0; ; i++) {
       let got, error;
-      try { got = await fetch(url, options) } catch (e) { error = e }
-      const again = error ? globalThis.navigator?.onLine !== false : got.status >= 500 || got.status === 429;
+      try { got = await fetch(url, { signal: AbortSignal.timeout(60000), ...options }) } catch (e) { error = e }   // a connection that hangs is given up
+      const again = error ? error.name !== "TimeoutError" && globalThis.navigator?.onLine !== false : got.status >= 500 || got.status === 429;
       if (!again || i >= waits.length) { if (error) throw error; return got }
       await new Promise(done => setTimeout(done, waits[i] * (.75 + Math.random() / 2)));   // not all at once
     }

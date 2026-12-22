@@ -4,7 +4,7 @@ globalThis.createPoint = load => {
   const TYPES = { uint8: Uint8Array, uint16: Uint16Array, int16: Int16Array, int8: Int8Array };
   const cache = new Map(), clip = (v, a, b) => Math.min(Math.max(v, a), b);
   let index;
-  const ready = () => index ??= load("index.json").then(b => JSON.parse(new TextDecoder().decode(b)));
+  const ready = () => index ??= load("index.json").then(b => JSON.parse(new TextDecoder().decode(b))).catch(e => { index = undefined; throw e });   // asked again next time
   ready.reset = () => { index = undefined };
 
   function file(name, start) {
