@@ -1221,7 +1221,7 @@ const passes=()=>({collections:['sentinel-2-l2a'],'filter-lang':'cql2-json',sort
   {op:'anyinteracts',args:[{property:'datetime'},{interval:[new Date(Date.parse(day.value)-45*DAY).toISOString().slice(0,10)+'T00:00:00Z',day.value+'T23:59:59Z']}]},{op:'<=',args:[{property:'eo:cloud_cover'},40]}]}});
 const sheet=(url,options)=>L.tileLayer(url,{zIndex:1,maxZoom:17,...options});
 // The gray topo map, here and in the window for picking a custom location
-const topo=()=>sheet('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{pane:'topo',className:'gray',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, SRTM | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'});
+const topo=()=>sheet('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{pane:'topo',className:'gray',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, SRTM, Natural Earth | © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)'});
 // With heights in feet: USGS maps for the US, over a map drawn by features.js for Canada, over the topo map above, which only has meters.
 // Each has a pane of its own below the snow colors, to keep that order
 const CANADA=new Set('AB BC MB NB NL NS ON PE QC SK YT NT'.split(' ')),NOTHING='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
@@ -1241,8 +1241,21 @@ async function canada(m){try{
   if(!m.feet)return;const on=m.hasLayer(m.feet);
   if(show()&&!on){m.feet.addTo(m);m.attributionControl.addAttribution(DRAWN)}else if(!show()&&on){m.feet.remove();m.attributionControl.removeAttribution(DRAWN)}
 }catch{}}
+// Lines between states, provinces and countries over the terrain map, up to the zoom where it has clear ones of its own. borders.json (made by borders.py): steps in 1/1000 degree
+let bordersFile;
+function borders(){
+  const Lines=L.LayerGroup.extend({
+    onAdd(m){L.LayerGroup.prototype.onAdd.call(this,m);if(!m.getPane('borders')){const p=m.createPane('borders');p.style.zIndex=246;p.style.pointerEvents='none'}m.on('zoomend',this.fit,this);this.fit()},
+    onRemove(m){m.off('zoomend',this.fit,this);L.LayerGroup.prototype.onRemove.call(this,m);this.clearLayers();this.lines=null;this.brush?.remove()},
+    async fit(){try{
+      if(!this.lines){const all=await(bordersFile??=fetch('borders.json').then(r=>{if(!r.ok)throw Error(r.status);return r.json()}).catch(e=>{bordersFile=null;throw e}));if(this.lines)return;
+        this.brush=L.canvas({pane:'borders',padding:.3});const path=flat=>{const p=[];let x=0,y=0;for(let i=0;i<flat.length;i+=2)p.push([(y+=flat[i+1])/1000,(x+=flat[i])/1000]);return p};
+        this.lines=L.layerGroup([['states',3,1.2],['countries',4.2,2]].flatMap(([k,wide,thin])=>{const p=all[k].map(path),line=o=>L.polyline(p,{renderer:this.brush,interactive:false,smoothFactor:1.2,...o});return [line({color:'#04130c',weight:wide,opacity:.6}),line({color:'#fff',weight:thin,opacity:.95})]}))}
+      if(this._map&&this._map.getZoom()<10)this.addLayer(this.lines);else this.removeLayer(this.lines)
+    }catch{}}});
+  return new Lines}
 // The terrain map with heights in the chosen unit, on a map or in a group of layers
-function ground(target){target.ground?.forEach(x=>target.removeLayer(x));target.ground=[topo(),...(units==='ft'?[feetTopo()]:[])];target.ground.forEach(x=>target.addLayer(x));return target}
+function ground(target){target.ground?.forEach(x=>target.removeLayer(x));target.ground=[topo(),...(units==='ft'?[feetTopo()]:[]),borders()];target.ground.forEach(x=>target.addLayer(x));return target}
 // The credits on one short line: the sources that ask to be named on the map itself, and a button for all of them in full
 const NAMED=[['OpenStreetMap','https://www.openstreetmap.org/copyright','© OpenStreetMap'],['OpenMapTiles','https://www.openmaptiles.org/','OpenMapTiles'],['OpenTopoMap','https://opentopomap.org','OpenTopoMap (CC-BY-SA)'],['EOxCloudless','https://cloudless.eox.at','EOX'],['Copernicus','https://dataspace.copernicus.eu','Copernicus Sentinel']];
 function credits(m){const c=m.attributionControl,fill=c._update;let open=false;c.setPrefix(false);

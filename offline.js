@@ -2,7 +2,7 @@
 // Works in the page and in Node. plan() turns the reader's choices into sets of addresses; cost() says how much they are.
 globalThis.offline = (() => {
   const STATUS = "https://raw.githubusercontent.com/snowstake/snowstake.github.io/status/";
-  const SHELL = ["index.html", "point.js", "sync.js", "snow.js", "offline.js", "features.js", "leaflet/leaflet.js", "leaflet/leaflet.css", "regions.json", "passes.json", "manifest.webmanifest", "icon-192.png"];
+  const SHELL = ["index.html", "point.js", "sync.js", "snow.js", "offline.js", "features.js", "leaflet/leaflet.js", "leaflet/leaflet.css", "regions.json", "borders.json", "passes.json", "manifest.webmanifest", "icon-192.png"];
   const NORTH = ["AK", "YT", "BC", "NT", "AB"];   // where the grid for Alaska and northwestern Canada may be needed
   const NONE = { forecasts: false, forecastsWifi: false, spots: true, maps: false, mapsWifi: true, twice: false, past: false, depth: false, regions: [] };
 
