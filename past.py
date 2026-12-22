@@ -18,6 +18,7 @@ import terrain
 BASE = "https://www.nohrsc.noaa.gov/snowfall_v2/data"
 STEPS = 12          # of 6 hours
 DAYS = (1, 2, 3)
+HOURS = (6, 12)      # shorter totals, for High Route's map
 
 
 def _url(end, hours):
@@ -127,6 +128,11 @@ def load(run, get=nbm._get):
 def totals(steps):
     """{days: inches in the last so many days}"""
     return {d: sum(steps[-4 * d:]) for d in DAYS}
+
+
+def latest(steps):
+    """{hours: inches in the last so many hours}"""
+    return {h: sum(steps[-(h // 6):]) for h in HOURS}
 
 
 def weather(run, get=models._gfs):

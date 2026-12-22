@@ -236,6 +236,7 @@ body.full.folded #top #views{width:36px;min-height:36px;padding:0;justify-conten
 body.full.folded #sync{top:max(6px,calc(3px + var(--top)));min-height:32px}}
 @media (max-width:374px){body.full.folded #top{gap:5px}body.full.folded #top #era button{padding:2px 6px;font-size:.75rem}}
 body.split #cards header{position:sticky;top:-2px;z-index:3;margin:0 -6px 12px;padding:10px 6px 8px;background:var(--page)}
+@media (max-width:360px){#offliner .set{gap:6px;flex-wrap:nowrap}#offliner .set button{padding:8px 10px;font-size:.875rem;white-space:nowrap}}
 </style>
 <main>
 <button id="tablehelp" class="helper" title="Help: what each part does" aria-label="Help: what each part does" hidden>?</button><button id="sync">Sync</button>
@@ -1446,7 +1447,7 @@ if(globalThis.SnowStakeApp?.keep){
     const NET=['Any connection','Wi-Fi only'],regions=Object.keys(REGIONS).sort((a,b)=>REGIONS[a].localeCompare(REGIONS[b])),ticks_=regions.map(r=>{const i=el('input',{type:'checkbox',checked:want.regions.includes(r),onchange(){want.regions=regions.filter((_,n)=>ticks_[n].checked);update()}});return i});
     const every=el('input',{type:'checkbox',onchange(){for(const t of ticks_)t.checked=every.checked;want.regions=every.checked?[...regions]:[];update()}});
     const spots_=el('label',{},el('input',{type:'checkbox',checked:want.spots,onchange(e){want.spots=e.target.checked;update()}}),'Also any spot in the regions below',use.spots=el('small',{className:'use'})),netA=pick('forecastsWifi','Connection for forecasts',...NET),netB=pick('mapsWifi','Connection for maps',...NET),often=pick('twice','How often the forecast map downloads','Once a day','Twice a day');
-    const save=el('button',{className:'yes',textContent:'Save and download'}),drop=el('button',{textContent:'Delete offline data'});
+    const save=el('button',{className:'yes',textContent:'Save'}),drop=el('button',{textContent:'Delete data'});
     let turn=0;
     async function update(){const n=++turn;rows();every.checked=want.regions.length===regions.length;every.indeterminate=!every.checked&&want.regions.length>0;
       netA.disabled=!want.forecasts;spots_.firstChild.disabled=!want.forecasts;netB.disabled=!(want.maps||want.past||want.depth);often.disabled=!want.maps;
@@ -1509,7 +1510,10 @@ function openHelp(kind){
   function choose(i){on=on===i?-1:i;const t=items[on]?.t;if(t&&kind!=='map'){const b=t.getBoundingClientRect();if(b.top<70||b.bottom>innerHeight*(innerWidth>760?1:.5))t.scrollIntoView({block:b.height>innerHeight*.5?'start':'center'})}
     rings.forEach((g,n)=>g?.classList.toggle('on',n===on));rows.forEach((x,n)=>n===on?x.firstChild.setAttribute('aria-current','true'):x.firstChild.removeAttribute('aria-current'));dialog.classList.toggle('one',!!t);put();dock();if(on>=0)rows[on].scrollIntoView({block:'nearest'})}
   dialog.className='';dialog.replaceChildren(...rings.filter(Boolean),card);addEventListener('scroll',put,true);addEventListener('resize',put);
-  dialog.onclose=()=>{removeEventListener('scroll',put,true);removeEventListener('resize',put);dialog.replaceChildren()};dialog.onclick=e=>{if(e.target===dialog)dialog.close()};
+  dialog.onclose=()=>{removeEventListener('scroll',put,true);removeEventListener('resize',put);dialog.replaceChildren()};
+  // Anywhere in a box counts as its number, in the smallest one where they overlap
+  const inside=e=>{let best=-1,least=1/0;if(e.target===dialog)rings.forEach((g,i)=>{if(!g||g.hidden)return;const b=g.getBoundingClientRect(),size=b.width*b.height;if(e.clientX>=b.left&&e.clientX<=b.right&&e.clientY>=b.top&&e.clientY<=b.bottom&&size<least){best=i;least=size}});return best};
+  dialog.onmousemove=e=>{dialog.style.cursor=inside(e)<0?'':'pointer'};dialog.onclick=e=>{const i=inside(e);if(i>=0){if(i!==on)choose(i)}else if(e.target===dialog)dialog.close()};
   dialog.showModal();put();shut.focus()}
 
 // Ski areas by multi-mountain pass, from passes.json. The popular ones are listed; the rest come up by searching

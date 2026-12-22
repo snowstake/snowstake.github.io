@@ -32,6 +32,7 @@ def test_daily_totals_win_and_six_hour_maps_only_say_when():
     assert got[-5:-1] == [0, 6, 2, 0]           # 8 inches, spread like the 6-hour maps
     assert got[-9:-5] == [1, 1, 1, 1]           # 4 more the day before, but the 6-hour maps had none: evenly
     assert past.totals(steps)[1][0, 0] == 17
+    assert past.latest(steps)[6][0, 0] == steps[-1][0, 0] and past.latest(steps)[12][0, 0] == steps[-1][0, 0] + steps[-2][0, 0]
 
 
 def test_places_the_analysis_does_not_cover_use_the_blend():

@@ -190,6 +190,9 @@ def main():
         sums = [past.totals(p[0]) for p in parts]
         for d in past.DAYS:
             publish(f"past-{d}day", (sums[0][d], crs, transform), alaska=(sums[1][d], *parts[1][1:3]) if north else None)
+        short = [past.latest(p[0]) for p in parts]
+        for h in past.HOURS:
+            publish(f"past-{h}hour", (short[0][h], crs, transform), alaska=(short[1][h], *parts[1][1:3]) if north else None)
         try:
             skies = past.weather(run)
         except Exception as e:   # then every elevation gets the amount of the cell
@@ -200,7 +203,7 @@ def main():
             if here:
                 lifts = skies and past.lift(here, skies, (north if code == "ak" else south).land, crs, transform)
                 fell |= past.at(here, steps, seen, reach, resorts.cells(here, crs, transform, seen.shape), lifts)
-        fallen = {"end": run.isoformat(), "measured": reach and reach.isoformat(), "days": list(past.DAYS)}
+        fallen = {"end": run.isoformat(), "measured": reach and reach.isoformat(), "days": list(past.DAYS), "hours": list(past.HOURS)}
         print(f"Using snowfall measured to {reach:%Y-%m-%d %H}Z" if reach else "No measured snowfall")
     except Exception as e:
         missing("Past snowfall", e)
@@ -266,7 +269,7 @@ def main():
         "models": listed,
         "alaska": north is not None,
         "depth": ground,   # time of the snow depth map, or null
-        "past": fallen,    # snow before the forecast starts: {end, measured (how far the analysis reaches), days}, or null
+        "past": fallen,    # snow before the forecast starts: {end, measured (how far the analysis reaches), days, hours}, or null
         "bands": tiles.BANDS,
         "colors": ["#%02x%02x%02x" % c for c in tiles.COLORS],
     }
