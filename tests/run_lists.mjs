@@ -20,6 +20,11 @@ const empty = B.add(raw, "Empty", []); assert.deepEqual(show(empty.raw)[1], ["Em
 let both = B.merge(["a", "b", "@k=K", "@k/b", "@k/c"], "k", "", false); assert.deepEqual(show(both), [["My list", "a", "b", "c"], ["K", "b", "c"]]);
 both = B.merge(["a", "b", "@k=K", "@k/b", "@k/c"], "", "k", true); assert.deepEqual(show(both), [["K", "b", "c", "a"]]);
 assert.deepEqual(B.merge(raw, "nothing", "", true), raw);
+// some places copied or moved to another list: kept once there, and what this page does not know stays where it is
+const from = ["a", "b", "new", "@k=K", "@k/b", "@k/odd"], known = id => id !== "new" && id !== "odd";
+assert.deepEqual(show(B.hand(from, "", "k", ["a", "b"], false, known)), [["My list", "a", "b", "new"], ["K", "b", "a", "odd"]]);
+assert.deepEqual(show(B.hand(from, "", "k", ["a"], true, known)), [["My list", "b", "new"], ["K", "b", "a", "odd"]]);
+assert.deepEqual(show(B.hand(["a", "@k=K"], "", "k", ["a"], true)), [["My list"], ["K", "a"]]); assert.deepEqual(show(B.hand(from, undefined, "k", ["z"], false, known))[1], ["K", "b", "z", "odd"]);
 // deleting the first list keeps it away, until an older device puts a place on it again
 assert.deepEqual(show(B.drop(["a", "@k=K"], "")), [["K"]]); assert.deepEqual(show([...B.drop(["a", "@k=K"], ""), "z"])[0], ["My list", "z"]);
 // two devices change different lists at once: both changes stay

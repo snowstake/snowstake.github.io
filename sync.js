@@ -142,6 +142,11 @@ globalThis.listBook = (() => {
     const next = put(raw, to, [...new Set([...b.ids, ...a.ids])]);
     return remove ? drop(next, from) : next;
   }
+  // Puts some places of one list on another too, or with `remove` moves them there
+  function hand(raw, from, to, ids, remove, known = () => true) {
+    const on = key => (read(raw).find(l => l.key === key)?.ids ?? []).filter(known), next = put(raw, to, [...new Set([...on(to), ...ids])], known);
+    return remove && from !== to ? put(next, from, on(from).filter(id => !ids.includes(id)), known) : next;
+  }
   const places = raw => [...new Set(raw.map(of).filter(e => e.kind === "/").map(e => e.rest))];
-  return { MAIN, of, tag, clean, read, free, put, rename, add, drop, merge, places };
+  return { MAIN, of, tag, clean, read, free, put, rename, add, drop, merge, hand, places };
 })();
