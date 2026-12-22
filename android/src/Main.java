@@ -16,17 +16,22 @@ import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import org.json.JSONException;
 
 /** Shows the Snow Stake page over the whole screen. Everything else is in the page itself. */
 public class Main extends Activity {
@@ -34,6 +39,7 @@ public class Main extends Activity {
     static final int SAVE = 1, OPEN = 2;
     WebView page;
     String saving;                  // the text of a file the page asked to save
+    Keep keep;                      // the copies for when there is no connection
     ValueCallback<Uri[]> choosing;  // the page waiting for a file
     boolean failed;
     boolean full;                   // the map is showing, which fills the whole screen
@@ -47,6 +53,10 @@ public class Main extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
+        keep = Keep.in(this);
+        ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {   // the page's sw.js asks for most files
+            @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) { return keep.answer(request.getUrl(), request.getMethod()); }
+        });
         page = new WebView(this);
         page.setBackgroundColor(getColor(R.color.night));
         WebSettings s = page.getSettings();
@@ -141,6 +151,8 @@ public class Main extends Activity {
     }
 
     class Client extends WebViewClient {
+        @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) { return keep.answer(request.getUrl(), request.getMethod()); }
+
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri to = request.getUrl();
             if (ours(to)) return false;
@@ -190,6 +202,16 @@ public class Main extends Activity {
         @JavascriptInterface public int top() { return top; }
         @JavascriptInterface public int left() { return left; }
         @JavascriptInterface public int right() { return right; }
+
+        /** The files to keep for offline use, see Keep. False when it cannot be done */
+        @JavascriptInterface public boolean keep(String plan) {
+            try { keep.plan(plan); return true; } catch (JSONException | IOException e) { return false; }
+        }
+        @JavascriptInterface public String kept() {
+            try { return keep.state().toString(); } catch (JSONException e) { return "{}"; }
+        }
+        /** Downloads now, whatever the connection */
+        @JavascriptInterface public void keepNow() { keep.start(true); }
 
         @JavascriptInterface public void full(boolean on) {
             runOnUiThread(() -> {

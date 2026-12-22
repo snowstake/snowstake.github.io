@@ -120,7 +120,8 @@ globalThis.snowMap = (() => {
 
   // The snow between any two times, from the files of between.py. homes: their folders, the first one wins where they overlap.
   // points: what point.js made for each of them, for the close view of single models
-  function range(homes, { bands, colors }, options, points = []) {
+  // kept: whether only the files that offline.js picked are there. Then the far view uses fewer steps, and squares that are missing stay empty
+  function range(homes, { bands, colors }, options, points = [], kept = () => false) {
     const FADE = 64, DETAIL = 8, MODEL_DETAIL = 9,   // a model's squares are larger to load, so the far view goes on a little longer
        rgba = new Uint32Array([0, ...colors.map(c => (165 << 24 | parseInt(c.slice(5, 7), 16) << 16 | parseInt(c.slice(3, 5), 16) << 8 | parseInt(c.slice(1, 3), 16)) >>> 0)]);
     const edges = bands.map(b => b - .025);   // half of what the amounts are rounded to, so that the edge of light snow does not follow the cells
@@ -149,6 +150,11 @@ globalThis.snowMap = (() => {
     // The steps around a moment, and how much of each
     const hourOf = (ix, time) => Math.min(Math.max((time - ix.from) / 36e5, 0), ix.hours.at(-1));
     function parts(ix, time) { return around(ix.hours, hourOf(ix, time)) }
+    function farParts(ix, time) {
+      if (!kept()) return parts(ix, time);
+      const use = offline.few(ix.hours);
+      return around(use.map(i => ix.hours[i]), hourOf(ix, time)).map(([i, w]) => [use[i], w]);
+    }
     function around(hours, h) {
       let i = 0; while (i < hours.length - 2 && hours[i + 1] <= h) i++;
       const f = (h - hours[i]) / (hours[i + 1] - hours[i]);
@@ -174,13 +180,13 @@ globalThis.snowMap = (() => {
       return i => { const all = end(i) - start(i); return sheets[0][i] + (sheets[1][i] - sheets[0][i]) * (all > 2 ? (now(i) - start(i)) / all : f) };
     }
     function far(area, ix, [from, to, model]) {
-      return keep(inches, 4, homes[areas.indexOf(area)] + from + "/" + to + model, async () => {
+      return keep(inches, 4, homes[areas.indexOf(area)] + from + "/" + to + model + kept(), async () => {
         if (model) {
           const [b, a] = await Promise.all([to, from].map(t => modelFar(area, ix, model, t))), out = new Float32Array(ix.wide[0] * ix.wide[1]);
           for (let i = 0; i < out.length; i++) out[i] = (b(i) - a(i)) * ix.unit;
           return { data: out, wide: ix.wide[1], high: ix.wide[0], top: 0, left: 0, step: ix.coarse };
         }
-        const all = await Promise.all([...parts(ix, to), ...parts(ix, from).map(([i, w]) => [i, -w])].map(async ([i, w]) => [await area.whole(ix, i), w * ix.unit]));
+        const all = await Promise.all([...farParts(ix, to), ...farParts(ix, from).map(([i, w]) => [i, -w])].map(async ([i, w]) => [await area.whole(ix, i), w * ix.unit]));
         const out = new Float32Array(all[0][0].length);
         for (const [v, w] of all) for (let i = 0; i < out.length; i++) out[i] += v[i] * w;
         return { data: out, wide: ix.wide[1], high: ix.wide[0], top: 0, left: 0, step: ix.coarse };
@@ -200,13 +206,19 @@ globalThis.snowMap = (() => {
         if (!use.length) return { data, wide, high, top: r0, left: c0, step: 1 };
       }
       for (let a = Math.floor(r0 / S); a <= Math.floor(r1 / S); a++) for (let b = Math.floor(c0 / S); b <= Math.floor(c1 / S); b++) if (ix.has.has(a + "-" + b)) jobs.push([a, b, area.square(ix, a + "-" + b)]);
-      for (const [a, b, job] of jobs) add(await job, use, ix.unit, a, b);
-      return { data, wide, high, top: r0, left: c0, step: 1 };
+      let gap = false;
+      for (const [a, b, job] of jobs) {
+        let got;
+        try { got = await job } catch (e) { if (!kept()) throw e }
+        if (got) add(got, use, ix.unit, a, b); else { gap = true; add({}, [[0, 1]], 1, a, b) }   // no number, so nothing is drawn there
+      }
+      return { data, wide, high, top: r0, left: c0, step: 1, gap };
     }
     const STEP = 16, N = 256 / STEP + 1;
     async function picture({ x, y, z }, [from, to, asked]) {
       const world = 2 ** z, lon = t => t / world * 360 - 180, lat = t => Math.atan(Math.sinh(Math.PI * (1 - 2 * t / world))) * 180 / Math.PI;
       const sheets = [];
+      let gap = false;
       for (const area of areas) {
         const ix = await area.ready(), model = ix.models?.[asked] && asked, span = [from, to, model], rows = new Float64Array(N * N), cols = new Float64Array(N * N), [H, W] = ix.shape;
         let r0 = Infinity, r1 = -Infinity, c0 = Infinity, c1 = -Infinity, whole = true, edge = Infinity;   // edge: how close to the sides of this grid
@@ -218,7 +230,9 @@ globalThis.snowMap = (() => {
         }
         if (!(r1 < 0 || c1 < 0 || r0 > H - 1 || c0 > W - 1)) {
           const cut = (v, n) => Math.min(Math.max(Math.floor(v), 0), n - 1);
-          sheets.push({ rows, cols, H, W, from: z < (model ? MODEL_DETAIL : DETAIL) ? await far(area, ix, span) : await near(area, ix, span, cut(r0, H), cut(r1 + 1, H), cut(c0, W), cut(c1 + 1, W)) });
+          try {
+            sheets.push({ rows, cols, H, W, from: z < (model ? MODEL_DETAIL : DETAIL) ? await far(area, ix, span) : await near(area, ix, span, cut(r0, H), cut(r1 + 1, H), cut(c0, W), cut(c1 + 1, W)) });
+          } catch (e) { if (!kept()) throw e; gap = true; continue }   // this grid was not downloaded
         }
         if (whole && edge >= FADE) break;
       }
@@ -240,7 +254,7 @@ globalThis.snowMap = (() => {
         }
         if (v === v) { let n = 0; while (n < bands.length && v >= edges[n]) n++; out[j * 256 + i] = rgba[n] }
       }
-      return out;
+      return [out, gap || sheets.some(s => s.from.gap)];
     }
     const Layer = L.GridLayer.extend({
       span: [0, 0],
@@ -250,7 +264,8 @@ globalThis.snowMap = (() => {
         return canvas;
       },
       async _paint(canvas, at) {   // the last call for a canvas wins
-        const span = canvas.span = this.span, got = await picture(at, span);
+        const span = canvas.span = this.span, [got, gap] = await picture(at, span);
+        if (gap) this.fire("gap");
         if (canvas.span === span) canvas.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(got.buffer), 256, 256), 0, 0);
       },
       // New times, painted over the tiles that are there, so the map does not blink
@@ -261,5 +276,5 @@ globalThis.snowMap = (() => {
     });
     return new Layer(options);
   }
-  return { load, layer, range, paint, unpack, fill, grid };
+  return { load, layer, range, projector, paint, unpack, fill, grid };
 })();

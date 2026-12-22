@@ -1,0 +1,391 @@
+package io.github.surmofficial.snowstake;
+
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.Uri;
+import android.webkit.WebResourceResponse;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Keeps copies of the page's files for when there is no connection. The page decides which (offline.js) and hands over sets of them:
+ * {"sets":[{"name","check","wifi","hours","files":[addresses]}]}. A set is downloaded again when its check file has changed, but not
+ * sooner than so many hours after the last time. It takes the place of the earlier copy only once all of it has arrived, so the
+ * files of a set always belong together.
+ */
+final class Keep {
+    static final String[] FROM = {"https://snowstake.github.io/", "https://raw.githubusercontent.com/snowstake/snowstake.github.io/status/"};
+    static final int AT_ONCE = 4, ANY = 1, WIFI = 2;
+    static final long HOUR = 3600_000L;
+    private static Keep only;
+
+    final Context app;
+    final File root;
+    private JSONObject plan = new JSONObject();
+    private String planText;
+    private final Map<String, Copy> copies = new HashMap<>();
+    private boolean busy, again, forced;
+    private volatile boolean stop;
+    private volatile String doing;                       // the set being downloaded
+    private final AtomicInteger done = new AtomicInteger();
+    private volatile int total;
+    private final Map<String, String> trouble = new HashMap<>();
+
+    /** One finished set on the phone */
+    static final class Copy {
+        final File dir;
+        final String version, start;   // start: of the forecast the files belong to, as in the "?v=" of the page's requests
+        final long at, bytes;
+        final Set<String> none = new HashSet<>(), files = new HashSet<>();   // none: files that the site does not have, which has a meaning for the page
+        Copy(File dir, JSONObject about) throws JSONException {
+            this.dir = dir; version = about.getString("version"); start = about.optString("start"); at = about.getLong("at"); bytes = about.getLong("bytes");
+            JSONArray a = about.getJSONArray("none"), b = about.getJSONArray("files");
+            for (int i = 0; i < a.length(); i++) none.add(a.getString(i));
+            for (int i = 0; i < b.length(); i++) files.add(b.getString(i));
+        }
+    }
+
+    static synchronized Keep in(Context c) {
+        if (only == null) only = new Keep(c.getApplicationContext());
+        return only;
+    }
+
+    private Keep(Context app) {
+        this.app = app;
+        root = new File(app.getNoBackupFilesDir(), "keep");
+        root.mkdirs();
+        try { planText = read(new File(root, "plan.json")); plan = new JSONObject(planText); } catch (IOException | JSONException none) { }
+        for (JSONObject set : sets()) load(set.optString("name"));
+    }
+
+    // ---- What the page asks
+
+    /** Takes a new plan, drops the sets that are no longer in it, and starts. Throws when it is not a plan. */
+    void plan(String text) throws JSONException, IOException {
+        JSONObject next = new JSONObject(text);
+        Set<String> names = new HashSet<>();
+        JSONArray list = next.getJSONArray("sets");
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject set = list.getJSONObject(i);
+            String name = set.getString("name");
+            if (!name.matches("[a-z]{1,20}") || !names.add(name)) throw new JSONException("name");
+            place(root, set.getString("check"));
+            JSONArray files = set.getJSONArray("files");
+            for (int k = 0; k < files.length(); k++) place(root, files.getString(k));
+        }
+        synchronized (this) {
+            if (text.equals(planText)) { start(false); return; }
+            planText = text;
+            write(new File(root, "plan.json"), text);
+            plan = next;
+            trouble.clear();
+            for (String name : new ArrayList<>(copies.keySet())) if (!names.contains(name)) copies.remove(name);
+            stop = true;            // what is running belongs to the old plan
+            if (busy) again = true;
+        }
+        schedule();
+        start(false);
+    }
+
+    JSONObject state() throws JSONException {
+        JSONObject out = new JSONObject(), all = new JSONObject();
+        NetworkCapabilities net = net();
+        out.put("online", net != null).put("wifi", net != null && free(net)).put("doing", doing == null ? JSONObject.NULL : doing).put("done", done.get()).put("total", total);
+        synchronized (this) {
+            for (JSONObject set : sets()) {
+                String name = set.getString("name");
+                Copy copy = copies.get(name);
+                JSONObject one = new JSONObject();
+                if (copy != null) one.put("at", copy.at).put("bytes", copy.bytes);
+                if (trouble.get(name) != null) one.put("trouble", trouble.get(name));
+                all.put(name, one);
+            }
+        }
+        return out.put("sets", all).put("free", root.getUsableSpace());
+    }
+
+    // ---- Serving
+
+    /** The network when it reaches the internet, or null */
+    NetworkCapabilities net() {
+        ConnectivityManager m = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
+        Network n = m.getActiveNetwork();
+        NetworkCapabilities c = n == null ? null : m.getNetworkCapabilities(n);
+        return c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ? c : null;
+    }
+    static boolean free(NetworkCapabilities c) { return c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED); }
+
+    /** The kept copy of an address, when there is no connection or the page asks for it with "kept"; null to go to the network */
+    WebResourceResponse answer(Uri to, String method) {
+        if (!"GET".equals(method) || copies.isEmpty()) return null;
+        String url = to.toString().replaceAll("[?#].*", "");
+        if (url.endsWith("/ski/")) url += "index.html";
+        boolean ours = false;
+        for (String f : FROM) ours |= url.startsWith(f);
+        if (!ours || net() != null && !"1".equals(to.getQueryParameter("kept"))) return null;
+        String of = url.endsWith(".bin") ? to.getQueryParameter("v") : null;
+        Copy best = null;
+        synchronized (this) {
+            for (Copy c : copies.values()) if ((c.files.contains(url) || c.none.contains(url)) && (of == null || c.start.isEmpty() || of.startsWith(c.start)) && (best == null || c.at > best.at)) best = c;
+        }
+        if (best == null) return null;
+        Map<String, String> head = new HashMap<>();
+        head.put("Access-Control-Allow-Origin", "*");
+        head.put("Cache-Control", "no-store");
+        head.put("X-Kept", String.valueOf(best.at));
+        if (best.none.contains(url)) return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", head, new java.io.ByteArrayInputStream(new byte[0]));
+        try { return new WebResourceResponse(type(url), text(url) ? "utf-8" : null, 200, "OK", head, new FileInputStream(place(best.dir, url))); }
+        catch (IOException gone) { return null; }
+    }
+    static boolean text(String url) { return url.matches(".*\\.(html|js|json|css|webmanifest)"); }
+    static String type(String url) {
+        String end = url.substring(url.lastIndexOf('.') + 1);
+        switch (end) {
+            case "html": return "text/html";
+            case "js": return "text/javascript";
+            case "css": return "text/css";
+            case "json": return "application/json";
+            case "webmanifest": return "application/manifest+json";
+            case "png": return "image/png";
+            case "svg": return "image/svg+xml";
+            default: return "application/octet-stream";
+        }
+    }
+
+    // ---- Downloading
+
+    /** Looks for new files every few hours, on the connection each set allows. Android picks the moment. */
+    void schedule() {
+        JobScheduler jobs = (JobScheduler) app.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        boolean any = false, wifi = false;
+        synchronized (this) { for (JSONObject set : sets()) if (set.optBoolean("wifi", true)) wifi = true; else any = true; }
+        for (int id : new int[]{ANY, WIFI}) {
+            if (!(id == ANY ? any : wifi)) { jobs.cancel(id); continue; }
+            jobs.schedule(new JobInfo.Builder(id, new ComponentName(app, KeepJob.class)).setPeriodic(3 * HOUR).setPersisted(true)
+                .setRequiredNetworkType(id == ANY ? JobInfo.NETWORK_TYPE_ANY : JobInfo.NETWORK_TYPE_UNMETERED).build());
+        }
+    }
+
+    void start(boolean now) { new Thread(() -> run(now)).start(); }
+    void stop() { stop = true; }
+
+    /** Downloads what is new. now: also over a connection that a set does not allow by itself, as the reader asked for it. False if some of it failed. */
+    boolean run(boolean now) {
+        synchronized (this) {
+            if (busy) { if (now) { forced = again = true; } return true; }
+            busy = true; stop = false;
+        }
+        boolean fine = true;
+        try {
+            while (true) {
+                List<JSONObject> list;
+                synchronized (this) { list = sets(); }
+                for (JSONObject set : list) {
+                    if (stop) break;
+                    String name = set.optString("name");
+                    NetworkCapabilities net = net();
+                    if (net == null) { fine = false; break; }
+                    if (!now && set.optBoolean("wifi", true) && !free(net)) continue;
+                    try { refresh(set, now); synchronized (this) { trouble.remove(name); } }
+                    catch (IOException | JSONException e) {
+                        fine = false;
+                        if (!stop) synchronized (this) { trouble.put(name, root.getUsableSpace() < 50_000_000 ? "space" : "network"); }
+                    }
+                }
+                synchronized (this) {
+                    if (again) { again = false; stop = false; now = forced; forced = false; continue; }
+                    busy = false;
+                    break;
+                }
+            }
+        } finally { doing = null; synchronized (this) { busy = false; } }
+        tidy();
+        return fine;
+    }
+
+    private void refresh(JSONObject set, boolean now) throws IOException, JSONException {
+        String name = set.getString("name"), check = set.getString("check");
+        List<String> files = new ArrayList<>();
+        JSONArray a = set.getJSONArray("files");
+        for (int i = 0; i < a.length(); i++) files.add(a.getString(i));
+        if (!files.contains(check)) files.add(check);
+        Copy had;
+        synchronized (this) { had = copies.get(name); }
+        boolean whole = had != null;
+        if (whole) for (String f : files) if (!had.files.contains(f) && !had.none.contains(f)) { whole = false; break; }
+        if (whole && !now && System.currentTimeMillis() - had.at < (set.optLong("hours", 12) - 3) * HOUR) return;
+        for (int go = 0; ; go++) {
+            String version = version(check);
+            if (whole && version.equals(had.version)) return;
+            doing = name; done.set(0); total = files.size();
+            File next = new File(root, name + "/" + version + "-new"), ready = new File(root, name + "/" + version + "-" + Long.toString(System.currentTimeMillis(), 36));
+            Set<String> none = new HashSet<>();
+            AtomicLong bytes = new AtomicLong();
+            ExecutorService pool = Executors.newFixedThreadPool(AT_ONCE);
+            try {
+                List<Future<Boolean>> all = new ArrayList<>();
+                Copy same = had != null && had.version.equals(version) ? had : null;   // the same forecast with more places: only those are missing
+                for (String url : files) all.add(pool.submit(() -> {
+                    File to = place(next, url);
+                    boolean there = to.isFile();
+                    if (!there && same != null && same.files.contains(url)) {
+                        File old = place(same.dir, url);
+                        if (old.isFile()) { to.getParentFile().mkdirs(); Files.copy(old.toPath(), to.toPath(), StandardCopyOption.REPLACE_EXISTING); there = true; }
+                    }
+                    if (!there) there = fetch(url, version, to);
+                    if (there) bytes.addAndGet(to.length());
+                    done.incrementAndGet();
+                    return there;
+                }));
+                for (int i = 0; i < all.size(); i++) {
+                    try { if (!all.get(i).get()) none.add(files.get(i)); }
+                    catch (InterruptedException | java.util.concurrent.ExecutionException e) { throw new IOException(files.get(i), e.getCause()); }
+                }
+            } finally { pool.shutdownNow(); }
+            if (none.contains(check)) throw new IOException("no " + check);
+            if (!version(check).equals(version)) { if (go == 2) throw new IOException("changing"); erase(next); continue; }   // a new forecast came in between
+            files.removeAll(none);
+            String start = "";
+            if (check.endsWith(".json")) try { start = new JSONObject(read(place(next, check))).optString("start"); } catch (JSONException list) { }
+            JSONObject about = new JSONObject().put("version", version).put("start", start).put("at", System.currentTimeMillis()).put("bytes", bytes.get())
+                .put("none", new JSONArray(none)).put("files", new JSONArray(files));
+            write(new File(next, "about.json"), about.toString());
+            if (stop) throw new IOException("stopped");
+            if (!next.renameTo(ready)) throw new IOException("rename");
+            write(new File(root, name + "/current"), ready.getName());
+            synchronized (this) { copies.put(name, new Copy(ready, about)); }
+            return;
+        }
+    }
+
+    private String version(String check) throws IOException {
+        try (InputStream in = open(check, String.valueOf(System.currentTimeMillis()))) {
+            if (in == null) throw new IOException("no " + check);
+            MessageDigest d = MessageDigest.getInstance("SHA-1");
+            byte[] b = new byte[16384];
+            for (int n; (n = in.read(b)) > 0; ) d.update(b, 0, n);
+            byte[] sum = d.digest();
+            StringBuilder s = new StringBuilder();
+            for (int i = 0; i < 8; i++) s.append(String.format("%02x", sum[i]));
+            return s.toString();
+        } catch (java.security.NoSuchAlgorithmException never) { throw new IOException(never); }
+    }
+
+    /** False when the site does not have it */
+    private boolean fetch(String url, String version, File to) throws IOException {
+        for (int go = 0; ; go++) {
+            if (stop) throw new IOException("stopped");
+            try (InputStream in = open(url, version)) {
+                if (in == null) return false;
+                to.getParentFile().mkdirs();
+                File part = new File(to.getPath() + ".part");
+                try (OutputStream out = new FileOutputStream(part)) {
+                    byte[] b = new byte[16384];
+                    for (int n; (n = in.read(b)) > 0; ) { if (stop) throw new IOException("stopped"); out.write(b, 0, n); }
+                }
+                if (!part.renameTo(to)) throw new IOException("rename");
+                return true;
+            } catch (IOException e) {
+                if (go == 3 || stop) throw e;
+                try { Thread.sleep(1000L << go); } catch (InterruptedException i) { throw new IOException(i); }
+            }
+        }
+    }
+
+    private InputStream open(String url, String version) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url.replaceAll("index\\.html$", "") + "?v=" + version).openConnection();
+        c.setConnectTimeout(20_000); c.setReadTimeout(30_000); c.setUseCaches(false);
+        c.setRequestProperty("User-Agent", "SnowStake-Android");
+        int code = c.getResponseCode();
+        if (code == 404) { c.disconnect(); return null; }
+        if (code != 200) { c.disconnect(); throw new IOException(url + " " + code); }
+        return c.getInputStream();
+    }
+
+    // ---- Files
+
+    private List<JSONObject> sets() {
+        List<JSONObject> out = new ArrayList<>();
+        JSONArray a = plan.optJSONArray("sets");
+        for (int i = 0; a != null && i < a.length(); i++) out.add(a.optJSONObject(i));
+        return out;
+    }
+
+    /** Where an address is kept below a folder. Only addresses of the page, and never outside the folder. */
+    static File place(File dir, String url) throws IOException {
+        for (int i = 0; i < FROM.length; i++) if (url.startsWith(FROM[i])) {
+            String path = url.substring(FROM[i].length());
+            if (path.matches("[A-Za-z0-9_][A-Za-z0-9_./-]*") && !path.contains("..") && !path.contains("//") && !path.endsWith("/")) return new File(dir, i + "/" + path);
+        }
+        throw new IOException("not kept: " + url);
+    }
+
+    private void load(String name) {
+        try {
+            File dir = new File(root, name + "/" + read(new File(root, name + "/current")));
+            copies.put(name, new Copy(dir, new JSONObject(read(new File(dir, "about.json")))));
+        } catch (IOException | JSONException none) { }
+    }
+
+    /** Deletes copies that were replaced, sets that are gone, and unfinished downloads of older forecasts */
+    private void tidy() {
+        synchronized (this) {
+            if (busy) return;
+            Set<String> names = new HashSet<>();
+            for (JSONObject set : sets()) names.add(set.optString("name"));
+            File[] all = root.listFiles(File::isDirectory);
+            if (all == null) return;
+            for (File dir : all) {
+                if (!names.contains(dir.getName())) { erase(dir); continue; }
+                Copy copy = copies.get(dir.getName());
+                File newest = null;
+                File[] inside = dir.listFiles(File::isDirectory);
+                if (inside == null) continue;
+                for (File f : inside) if (f.getName().endsWith("-new") && (newest == null || f.lastModified() > newest.lastModified())) newest = f;
+                for (File f : inside) if (!f.equals(newest) && (copy == null || !f.equals(copy.dir))) erase(f);
+            }
+        }
+    }
+
+    static void erase(File f) {
+        File[] inside = f.listFiles();
+        if (inside != null) for (File i : inside) erase(i);
+        f.delete();
+    }
+    static String read(File f) throws IOException { return new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8); }
+    static void write(File f, String text) throws IOException {
+        f.getParentFile().mkdirs();
+        File part = new File(f.getPath() + ".part");
+        Files.write(part.toPath(), text.getBytes(StandardCharsets.UTF_8));
+        Files.move(part.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+}

@@ -73,8 +73,34 @@ page("(()=>{const a=document.createElement('a');a.href='https://www.example.com/
 check("links open outside the app", APP not in front(), front())
 shell(f"am start -n {APP}/.Main"); time.sleep(3); check("the page is still there", page("location.pathname") == "/ski/")
 page("location.reload()"); time.sleep(20)   # a second visit, as the live page may not keep its first one yet
+# Offline use: the files that offline.js picks are downloaded, and are there without a connection
+page(pathlib.Path(__file__).parent.parent.joinpath("offline.js").read_text(encoding="utf8"))
+page(pathlib.Path(__file__).parent.parent.joinpath("snow.js").read_text(encoding="utf8"))
+made = page("""(async()=>{const home='https://snowstake.github.io/',get=u=>fetch(home+u).then(r=>r.json());
+  const grids=await Promise.all(['','ak/'].map(async dir=>{const [any,air,between]=await Promise.all(['','air/','between/'].map(d=>get(`ski/data/any/${dir}${d}index.json`)));return {dir,any,air,between,at:snowMap.projector(any)}}));
+  const list=await get('ski/data/list.json'),places=list.areas.slice(0,5).map(a=>({id:a.id,at:[a.lat,a.lon]}));
+  const plan=offline.plan({...offline.NONE,forecasts:true,maps:true,mapsWifi:false,past:true,depth:true,regions:['VT']},home,{places,outlines:await get('ski/regions.json'),grids,days:[1,2,3]});
+  globalThis.planned=plan;localStorage.setItem('try-start',grids[0].any.start);localStorage.setItem('try-file',plan.sets.find(s=>s.name==='forecasts').files.find(f=>/any\\/\\d+-\\d+\\.bin$/.test(f)));
+  return [SnowStakeApp.keep(JSON.stringify(plan)),plan.sets.map(s=>s.files.length).join()]})()""")
+check("the app takes the plan", isinstance(made, list) and made[0] is True, str(made))
+check("it takes no other addresses", page("""SnowStakeApp.keep('{"sets":[{"name":"x","check":"https://www.example.com/a","files":[]}]}')""") is False)
+begun = time.time()
+while time.time() - begun < 240:
+    state = json.loads(page("SnowStakeApp.kept()"))
+    if state["doing"] is None and all("at" in s for s in state["sets"].values()): break
+    time.sleep(3)
+check("all sets are downloaded", len(state["sets"]) == 5 and all("at" in s and "trouble" not in s for s in state["sets"].values()), f"{time.time()-begun:.0f} s {state}")
+check("a job is planned", APP in shell("dumpsys jobscheduler") and "KeepJob" in shell("dumpsys jobscheduler"))
+page("caches.keys().then(k=>Promise.all(k.map(c=>caches.delete(c))))")   # so that only the app's own copies are left
 shell("cmd connectivity airplane-mode enable; svc wifi disable; svc data disable"); time.sleep(4)
 shell(f"am force-stop {APP}"); shell(f"am start -W -n {APP}/.Main"); time.sleep(15); look("offline")
 check("opens without a connection", page("document.querySelectorAll('#compare tbody tr').length") > 5)
+got = page("""(async()=>{const start=localStorage.getItem('try-start'),file=localStorage.getItem('try-file'),ask=u=>fetch(u).then(async r=>[r.status,(await r.arrayBuffer()).byteLength],()=>'fails');
+  return {right:await ask(file+'?v='+encodeURIComponent(start)),old:await ask(file+'?v=2020'),absent:await ask('../values/depth/7/7/7.bin'),state:JSON.parse(SnowStakeApp.kept()).online}})()""")
+check("a kept file opens without a connection", isinstance(got, dict) and got["state"] is False and got["right"][0] == 200 and got["right"][1] > 1000, str(got))
+check("a file of another forecast does not", isinstance(got, dict) and got["old"] == "fails" and got["absent"] == "fails")
+shell("cmd connectivity airplane-mode disable; svc wifi enable; svc data enable"); time.sleep(15)
+page("""SnowStakeApp.keep('{"sets":[]}')"""); time.sleep(4)
+check("offline data can be deleted", json.loads(page("SnowStakeApp.kept()"))["sets"] == {} and shell(f"run-as {APP} ls no_backup/keep").strip() == "plan.json", shell(f"run-as {APP} ls no_backup/keep"))
 shell("input keyevent 3"); time.sleep(2); look("home")
 print("problems:", bad); sys.exit(bool(bad))

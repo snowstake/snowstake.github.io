@@ -65,6 +65,18 @@ def entry(prefix, name, run, days=nbm.DAYS):
             "end": {str(d): (run + timedelta(days=d)).isoformat() for d in days}}
 
 
+def offline_sizes():
+    """Writes how large the files are that offline.js picks from, so the app can say what a choice costs before it downloads"""
+    data = SITE / "ski" / "data"
+    if not data.is_dir():
+        return
+    folders = [SITE, SITE / "ski", SITE / "ski" / "leaflet", data]
+    for top in (data / "any", *(SITE / kind / name for kind in ("tiles", "values") for name in ("past-1day", "past-2day", "past-3day", "depth"))):
+        folders += [top, *(d for d in top.rglob("*") if d.is_dir())]
+    sizes = {f.relative_to(SITE).as_posix(): {p.name: p.stat().st_size for p in f.iterdir() if p.is_file()} for f in folders if f.is_dir()}
+    (data / "sizes.json").write_text(json.dumps({("" if k == "." else k): v for k, v in sizes.items() if v}, separators=(",", ":")), encoding="utf8")
+
+
 def secure(html, scripts="", workers="'none'"):
     """Adds the rule that only the page's own scripts may run, so text that got in from elsewhere never can.
 
@@ -221,7 +233,7 @@ def main():
             missing("Ski area dashboard" if a is south else "Ski areas in Alaska", e)
     if south in ready:
         resorts.publish(data, [p for p, _ in done], run, now, [r for _, r in done], depths, places, fell, deep)
-        for f in ("sync.js", "features.js", "snow.js", "regions.json", "passes.json"):
+        for f in ("sync.js", "features.js", "snow.js", "offline.js", "regions.json", "passes.json"):
             shutil.copy(f, SITE / "ski")
         write_page("ski.html", SITE / "ski" / "index.html", MAP_SCRIPTS, "blob:")
         shutil.copy("point.js", SITE / "ski")
@@ -259,6 +271,7 @@ def main():
         "colors": ["#%02x%02x%02x" % c for c in tiles.COLORS],
     }
     (SITE / "info.json").write_text(json.dumps(info, indent=1))
+    offline_sizes()
     write_page("page.html", SITE / "index.html", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js")
     (SITE / ".nojekyll").touch()
 
