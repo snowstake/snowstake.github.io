@@ -43,14 +43,14 @@ import org.json.JSONObject;
  * files of a set always belong together.
  *
  * The base map is apart from that: its sets ("map-...") are downloaded only when the reader asks, at most 4 files at a time, and stay
- * until the reader deletes or refreshes them. OpenFreeMap asks for this, see docs/offline-app-plan.md.
+ * until the reader deletes or refreshes them. What the reader asked for is written down, and goes on by itself after an interruption. OpenFreeMap asks for this, see docs/offline-app-plan.md.
  */
 final class Keep {
     static final String[] FROM = {"https://snowstake.github.io/", "https://raw.githubusercontent.com/snowstake/snowstake.github.io/status/",
         "https://tiles.openfreemap.org/", "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/", "https://cdn.jsdelivr.net/npm/"};
     static final int OWN = 2;   // the first ones are our own
-    static final int AT_ONCE = 4, ANY = 1, WIFI = 2;
-    static final long HOUR = 3600_000L;
+    static final int AT_ONCE = 4, ANY = 1, WIFI = 2, MAP = 3;
+    static final long HOUR = 3600_000L, PATIENCE = 10 * 60_000L, LASTING = 72 * HOUR;   // how long the service waits for a connection; how long an unfinished request counts
     private static Keep only;
 
     final Context app;
@@ -60,7 +60,8 @@ final class Keep {
     private final List<JSONObject> asked = new ArrayList<>();   // sets of the base map that the reader just asked for
     private final Map<String, Copy> copies = new HashMap<>();
     private boolean busy, again, forced;
-    private volatile boolean stop;
+    private volatile boolean stop, over;                 // over: Android ended the service
+    private final AtomicInteger held = new AtomicInteger(), fetched = new AtomicInteger();   // held: the service keeps the app awake for this
     private volatile String doing;                       // the set being downloaded
     private final AtomicInteger done = new AtomicInteger();
     private volatile int total;
@@ -93,6 +94,7 @@ final class Keep {
         for (JSONObject set : sets()) load(set.optString("name"));
         File[] all = root.listFiles(File::isDirectory);
         if (all != null) for (File f : all) if (f.getName().startsWith("map-")) load(f.getName());
+        try { JSONArray a = new JSONArray(read(new File(root, "asked.json"))); for (int i = 0; i < a.length(); i++) asked.add(a.getJSONObject(i)); } catch (IOException | JSONException none) { }
     }
 
     // ---- What the page asks
@@ -111,7 +113,7 @@ final class Keep {
             for (int k = 0; k < files.length(); k++) place(root, files.getString(k));
         }
         synchronized (this) {
-            if (text.equals(planText)) { start(false); return; }
+            if (text.equals(planText)) { begin(false); return; }
             planText = text;
             write(new File(root, "plan.json"), text);
             plan = next;
@@ -121,7 +123,7 @@ final class Keep {
             if (busy) again = true;
         }
         schedule();
-        start(false);
+        begin(false);
     }
 
     /** Downloads sets of the base map: [{"name","version","most" (bytes),"files"}]. What is there of the same version stays. */
@@ -134,10 +136,38 @@ final class Keep {
             for (int k = 0; k < files.length(); k++) place(root, files.getString(k));
         }
         synchronized (this) {
-            for (int i = 0; i < list.length(); i++) { asked.add(list.getJSONObject(i)); trouble.remove(list.getJSONObject(i).getString("name")); }
+            NetworkCapabilities net = net();
+            for (int i = 0; i < list.length(); i++) {
+                JSONObject set = list.getJSONObject(i).put("asked", System.currentTimeMillis()).put("wifi", net != null && free(net));   // begun on Wi-Fi: it does not go on over a connection that costs
+                for (int k = asked.size() - 1; k >= 0; k--) if (asked.get(k).optString("name").equals(set.getString("name"))) asked.remove(k);
+                asked.add(set);
+                trouble.remove(set.getString("name"));
+            }
+            note();
             if (busy) again = true;
         }
-        start(false);
+        later();
+        begin(false);
+    }
+
+    /** Ends downloads of the base map that the reader no longer wants; what was there before stays */
+    void unask(String start) {
+        synchronized (this) {
+            for (int i = asked.size() - 1; i >= 0; i--) if (asked.get(i).optString("name").startsWith(start)) asked.remove(i);
+            note();
+            if (doing != null && doing.startsWith("map-") && doing.startsWith(start)) { stop = true; again = true; }
+        }
+    }
+
+    /** Writes down what the reader asked for, as Android can end the app at any time */
+    private void note() {
+        try { write(new File(root, "asked.json"), new JSONArray(asked).toString()); } catch (IOException full) { }
+    }
+
+    /** True while something the reader asked for is not there yet. After a few days it has to be asked for again */
+    synchronized boolean waits() {
+        for (int i = asked.size() - 1; i >= 0; i--) if (System.currentTimeMillis() - asked.get(i).optLong("asked") > LASTING) { trouble.put(asked.get(i).optString("name"), "network"); asked.remove(i); note(); }
+        return !asked.isEmpty();
     }
 
     /** Deletes sets of the base map whose names start with this */
@@ -145,6 +175,7 @@ final class Keep {
         synchronized (this) {
             for (String name : new ArrayList<>(copies.keySet())) if (name.startsWith("map-") && name.startsWith(start)) copies.remove(name);
             for (int i = asked.size() - 1; i >= 0; i--) if (asked.get(i).optString("name").startsWith(start)) asked.remove(i);
+            note();
             for (String name : new ArrayList<>(trouble.keySet())) if (name.startsWith("map-") && name.startsWith(start)) trouble.remove(name);
             if (doing != null && doing.startsWith("map-") && doing.startsWith(start)) { stop = true; again = true; }
         }
@@ -172,7 +203,7 @@ final class Keep {
                 JSONObject one = new JSONObject();
                 if (copy != null) one.put("at", copy.at).put("bytes", copy.bytes);
                 if (trouble.get(name) != null) one.put("trouble", trouble.get(name));
-                for (JSONObject set : asked) if (name.equals(set.optString("name"))) one.put("waiting", true);
+                for (JSONObject set : asked) if (name.equals(set.optString("name"))) one.put("waiting", true).put("wifi", set.optBoolean("wifi"));
                 all.put(name, one);
             }
         }
@@ -244,8 +275,89 @@ final class Keep {
         }
     }
 
+    /** Goes on with what the reader asked for once there is a connection, also when the app was closed or the phone restarted */
+    private void later() {
+        boolean wifi = true;
+        synchronized (this) { for (JSONObject set : asked) wifi &= set.optBoolean("wifi"); }
+        ((JobScheduler) app.getSystemService(Context.JOB_SCHEDULER_SERVICE)).schedule(new JobInfo.Builder(MAP, new ComponentName(app, KeepJob.class)).setPersisted(true).setMinimumLatency(120_000)
+            .setBackoffCriteria(60_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL).setRequiredNetworkType(wifi ? JobInfo.NETWORK_TYPE_UNMETERED : JobInfo.NETWORK_TYPE_ANY).build());
+    }
+
+    /** Downloads while the app is on the screen. What the reader waits for gets a service, which Android lets run with the screen off. */
+    void begin(boolean now) {
+        boolean much = now || waits() && usable(false);
+        synchronized (this) {
+            if (now) { for (JSONObject set : asked) try { set.put("wifi", false); } catch (JSONException never) { } note(); }
+            NetworkCapabilities net = net();
+            for (JSONObject set : sets()) if (!copies.containsKey(set.optString("name")) && net != null && (free(net) || !set.optBoolean("wifi", true))) much = true;
+        }
+        if (now && waits()) later();
+        if (!much) { start(false); return; }
+        if (held.get() > 0 && !now) { start(false); return; }
+        over = false;
+        held.incrementAndGet();
+        if (!KeepService.start(app, now)) { held.decrementAndGet(); start(now); }
+    }
+    /** The app is on the screen, and there may be a connection again */
+    void resume() { if (held.get() == 0 && waits() && usable(false)) begin(false); }
+
+    /** For the service: goes on until everything the reader waits for is there, through short interruptions. The rest is for the job, see later() */
+    void finish(boolean now) {
+        int idle = 0;
+        try {
+            for (boolean first = true; !over; first = false) {
+                synchronized (this) { while (busy && !over) wait(500); }
+                if (!first && !left()) return;
+                int before = fetched.get();
+                run(now);
+                if (over || !left()) return;
+                idle = fetched.get() > before ? 0 : idle + 1;
+                long since = System.currentTimeMillis();
+                if (usable(now)) {
+                    if (idle >= 6) { giveUp(); return; }   // there is a connection, but the files do not come
+                    for (long pause = Math.min(60_000, 3000L << idle); !over && System.currentTimeMillis() - since < pause; ) Thread.sleep(500);
+                } else {
+                    idle = 0;
+                    while (!over && left() && !usable(now)) { if (System.currentTimeMillis() - since > PATIENCE) return; Thread.sleep(2000); }
+                }
+            }
+        } catch (InterruptedException end) {
+        } finally { held.decrementAndGet(); }
+    }
+    /** Something the reader waits for is not there: parts of the base map, or files that were never downloaded and failed now */
+    private synchronized boolean left() {
+        if (waits()) return true;
+        for (JSONObject set : sets()) if (!copies.containsKey(set.optString("name")) && "network".equals(trouble.get(set.optString("name")))) return true;
+        return false;
+    }
+    private boolean usable(boolean now) {
+        NetworkCapabilities net = net();
+        if (net == null) return false;
+        if (now || free(net)) return true;
+        synchronized (this) {
+            for (JSONObject set : asked) if (!set.optBoolean("wifi")) return true;
+            if (asked.isEmpty()) for (JSONObject set : sets()) if (!set.optBoolean("wifi", true) && !copies.containsKey(set.optString("name"))) return true;
+        }
+        return false;
+    }
+    private synchronized void giveUp() {
+        for (JSONObject set : asked) trouble.put(set.optString("name"), "network");
+        asked.clear();
+        note();
+    }
+
+    /** What the service's notification says: a line, files done, files in all (0: waiting) */
+    Object[] progress() {
+        String name = doing;
+        if (name != null) return new Object[]{name.startsWith("map-") ? "Downloading the base map" : "Downloading for offline use", done.get(), total};
+        return new Object[]{net() == null ? "Waiting for a connection" : usable(false) ? "Downloading for offline use" : "Waiting for Wi-Fi", 0, 0};
+    }
+
     void start(boolean now) { new Thread(() -> run(now)).start(); }
-    void stop() { stop = true; }
+    /** Time is up for a job. A download that the service keeps going does not end with it */
+    void stop() { if (held.get() == 0) stop = true; }
+    /** Time is up for the service: the job goes on later */
+    void end() { over = true; stop = true; }
 
     /** Downloads what is new. now: also over a connection that a set does not allow by itself, as the reader asked for it. False if some of it failed. */
     boolean run(boolean now) {
@@ -264,22 +376,24 @@ final class Keep {
                     NetworkCapabilities net = net();
                     if (net == null) { fine = false; break; }
                     boolean map = name.startsWith("map-");
-                    if (!now && !map && set.optBoolean("wifi", true) && !free(net)) continue;
-                    try { refresh(set, now); synchronized (this) { trouble.remove(name); asked.remove(set); } }
+                    if (!now && set.optBoolean("wifi", !map) && !free(net)) continue;
+                    try { refresh(set, now); synchronized (this) { trouble.remove(name); if (asked.remove(set)) note(); } }
                     catch (IOException | JSONException e) {
                         fine = false;
-                        if (!stop) synchronized (this) { asked.remove(set); trouble.put(name, root.getUsableSpace() < 50_000_000 ? "space" : "network"); }
+                        boolean space = root.getUsableSpace() < 50_000_000;
+                        if (!stop) synchronized (this) {
+                            if (space && asked.remove(set)) note();
+                            if (space || !map) trouble.put(name, space ? "space" : "network");   // the base map stays asked for, and goes on where it stopped
+                        }
                     }
                 }
                 synchronized (this) {
                     if (again) { again = false; stop = false; now = forced; forced = false; continue; }
-                    for (JSONObject set : asked) trouble.put(set.optString("name"), "network");   // the connection went away: the reader has to ask again, a background run must not go on with it
-                    asked.clear();
                     busy = false;
                     break;
                 }
             }
-        } finally { doing = null; synchronized (this) { busy = false; } }
+        } finally { doing = null; synchronized (this) { busy = false; notifyAll(); } }
         tidy();
         return fine;
     }
@@ -324,7 +438,10 @@ final class Keep {
                     try { if (!all.get(i).get()) none.add(files.get(i)); }
                     catch (InterruptedException | java.util.concurrent.ExecutionException e) { throw new IOException(files.get(i), e.getCause()); }
                 }
-            } finally { pool.shutdownNow(); }
+            } finally {
+                pool.shutdownNow();   // and none of them may still be writing when the next try begins
+                try { pool.awaitTermination(60, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException end) { }
+            }
             if (check != null && none.contains(check)) throw new IOException("no " + check);
             if (check != null && !version(check).equals(version)) { if (go == 2) throw new IOException("changing"); erase(next); continue; }   // a new forecast came in between
             files.removeAll(none);
@@ -367,9 +484,10 @@ final class Keep {
                 File part = new File(to.getPath() + ".part");
                 try (OutputStream out = new FileOutputStream(part)) {
                     byte[] b = new byte[16384];
-                    for (int n; (n = in.read(b)) > 0; ) { if (stop) throw new IOException("stopped"); out.write(b, 0, n); }
+                    for (int n; (n = in.read(b)) > 0; ) { if (stop || Thread.currentThread().isInterrupted()) throw new IOException("stopped"); out.write(b, 0, n); }
                 }
                 if (!part.renameTo(to)) throw new IOException("rename");
+                fetched.incrementAndGet();
                 return true;
             } catch (IOException e) {
                 if (go == 3 || stop) throw e;
@@ -428,10 +546,11 @@ final class Keep {
             if (busy) return;
             Set<String> names = new HashSet<>();
             for (JSONObject set : sets()) names.add(set.optString("name"));
+            for (JSONObject set : asked) names.add(set.optString("name"));
             File[] all = root.listFiles(File::isDirectory);
             if (all == null) return;
             for (File dir : all) {
-                if (dir.getName().startsWith("map-") ? !copies.containsKey(dir.getName()) && !trouble.containsKey(dir.getName()) : !names.contains(dir.getName())) { erase(dir); continue; }
+                if (dir.getName().startsWith("map-") ? !copies.containsKey(dir.getName()) && !trouble.containsKey(dir.getName()) && !names.contains(dir.getName()) : !names.contains(dir.getName())) { erase(dir); continue; }
                 Copy copy = copies.get(dir.getName());
                 File newest = null;
                 File[] inside = dir.listFiles(File::isDirectory);

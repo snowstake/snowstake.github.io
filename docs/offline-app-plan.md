@@ -27,7 +27,7 @@ The snow colors can sit on an offline base map made from two open sources the pa
 
 - Roads, trails, names and ski runs from OpenFreeMap (https://openfreemap.org/, terms at https://openfreemap.org/tos/). Offline downloads in apps are allowed if:
   - each download is at most 3,000 tiles and 50 MB, so a region is split into several downloads;
-  - each download is started by the user: base map downloads never run in the background (see "When the base map downloads" below);
+  - each download is started by the user: a download the user started goes on with the screen off and after an interruption, for up to 3 days, but none starts by itself (see "When the base map downloads" below);
   - at most 4 requests at a time;
   - every request sends a User-Agent naming the app, such as "SnowStake-Android";
   - the credit "© OpenMapTiles Data from OpenStreetMap" is shown.
@@ -39,4 +39,5 @@ The snow colors can sit on an offline base map made from two open sources the pa
 ## When the base map downloads
 
 - Roads, trails, names and ski runs (OpenFreeMap): when offline use is turned on, the app asks the user to download them for the chosen regions. Every 6 months it asks again whether to refresh them; the user can also refresh them at any time from the offline menu. Each download starts only when the user agrees.
+- A download the user started runs in a service with a notification (KeepService.java), so Android does not stop it when the screen turns off. What was asked for is written down: after a lost connection, a restart or Android's time limit it goes on where it stopped. One begun on Wi-Fi waits for Wi-Fi, unless the user presses "Download now without Wi-Fi".
 - Terrain shading and contours: downloaded once, when offline use is first turned on, and again only if it is gone (for example after the user cleared the app's data). Terrain does not change, so it never refreshes. A region added later also needs its terrain, so that region's terrain downloads when it is added.

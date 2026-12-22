@@ -6,7 +6,10 @@ import android.app.job.JobService;
 /** Android starts this every few hours, when there is a connection of the right kind, also while the app is closed */
 public class KeepJob extends JobService {
     @Override public boolean onStartJob(JobParameters job) {
-        new Thread(() -> jobFinished(job, !Keep.in(this).run(false))).start();
+        Keep keep = Keep.in(this);
+        boolean map = job.getJobId() == Keep.MAP;   // the rest of what the reader asked for
+        if (map && !keep.waits()) return false;
+        new Thread(() -> { boolean fine = keep.run(false); jobFinished(job, map ? keep.waits() : !fine); }).start();
         return true;
     }
 

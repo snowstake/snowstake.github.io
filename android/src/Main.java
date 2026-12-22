@@ -139,7 +139,7 @@ public class Main extends Activity {
     }
 
     @Override protected void onPause() { super.onPause(); page.onPause(); }
-    @Override protected void onResume() { super.onResume(); page.onResume(); }
+    @Override protected void onResume() { super.onResume(); page.onResume(); keep.resume(); }
     @Override protected void onDestroy() { super.onDestroy(); page.destroy(); }
 
     /** Back closes an open window of the page first, then goes back in it, then leaves the app. */
@@ -208,15 +208,19 @@ public class Main extends Activity {
             try { keep.plan(plan); return true; } catch (JSONException | IOException e) { return false; }
         }
         @JavascriptInterface public String kept() {
+            keep.resume();
             try { return keep.state().toString(); } catch (JSONException e) { return "{}"; }
         }
         /** Downloads parts of the base map, or deletes them; only when the reader asks */
         @JavascriptInterface public boolean keepMap(String sets) {
+            runOnUiThread(Main.this::askNotes);
             try { keep.map(sets); return true; } catch (JSONException | IOException e) { return false; }
         }
         @JavascriptInterface public void dropMap(String start) { keep.unmap(start); }
+        /** Ends a download, and leaves what was there before. Versions that have this go on with the screen off */
+        @JavascriptInterface public void stopMap(String start) { keep.unask(start); }
         /** Downloads now, whatever the connection */
-        @JavascriptInterface public void keepNow() { keep.start(true); }
+        @JavascriptInterface public void keepNow() { runOnUiThread(Main.this::askNotes); keep.begin(true); }
 
         @JavascriptInterface public void full(boolean on) {
             runOnUiThread(() -> {
@@ -236,6 +240,13 @@ public class Main extends Activity {
                 catch (RuntimeException none) { say("No app can save files."); }
             });
         }
+    }
+
+    /** Asked once, with the first large download: its progress shows as a notification. It downloads without that too */
+    void askNotes() {
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED || getPreferences(MODE_PRIVATE).getBoolean("notes", false)) return;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("notes", true).apply();
+        requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 0);
     }
 
     @Override protected void onActivityResult(int what, int result, Intent data) {

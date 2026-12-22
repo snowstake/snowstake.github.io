@@ -34,6 +34,7 @@ def check(what, ok, more=""):
 
 print(adb("install", "-r", sys.argv[1])); shell("input keyevent 82")
 print(shell("cmd overlay enable-exclusive --category com.android.internal.display.cutout.emulation.hole")); time.sleep(6)   # a camera in the screen
+shell(f"pm grant {APP} android.permission.POST_NOTIFICATIONS")   # its question would cover the page
 shell(f"am start -W -n {APP}/.Main"); time.sleep(40); look("start")
 tall = int(re.search(r"x(\d+)", shell("wm size")).group(1))
 def filled(): return abs(page("innerHeight*devicePixelRatio") - tall) < 4
@@ -104,6 +105,25 @@ while time.time() - begun < 240:
     time.sleep(3)
 maps = {k: v for k, v in state["sets"].items() if k.startswith("map-")}
 check("the base map is downloaded", len(maps) == 5 and all("at" in s and "trouble" not in s for s in maps.values()), f"{time.time()-begun:.0f} s {maps}")
+# A download that the reader waits for goes on with the screen off, in Android's deep sleep, and after the connection was gone
+def there(): return int(shell(f"run-as {APP} find no_backup/keep/map-terrain-ut no_backup/keep/map-roads-ut -type f 2>/dev/null | wc -l") or 0)
+def service(): return shell(f"dumpsys activity services {APP}/.KeepService")
+made = page("""(async()=>{const home='https://snowstake.github.io/',t=await fetch('https://tiles.openfreemap.org/planet').then(r=>r.json()),version=/planet\\/([^/]+)\\//.exec(t.tiles[0])[1];
+  const more={outlines:await fetch(home+'ski/regions.json').then(r=>r.json()),places:[],library:[]},sets=offline.base('UT',version,more);return [SnowStakeApp.keepMap(JSON.stringify(sets)),sets.reduce((n,s)=>n+s.files.length,0)]})()""")
+shell("dumpsys battery unplug; input keyevent 223; dumpsys deviceidle force-idle"); first = then = there(); begun = time.time()
+while then <= first + 20 and time.time() - begun < 20: time.sleep(1); then = there()
+print("asleep:", shell("dumpsys deviceidle get deep").strip(), re.search(r"mWakefulness=\w+", shell("dumpsys power")).group(0), made); kept = service()
+shell("cmd connectivity airplane-mode enable; svc wifi disable; svc data disable"); time.sleep(20); gone = there()
+check("it goes on with the screen off", isinstance(made, list) and made[0] is True and then > first + 20, f"{first} to {then} files")
+check("a service keeps it going, with a notification", "isForeground=true" in kept and APP in shell("dumpsys notification --noredact"))
+check("it waits without a connection", "isForeground=true" in service() and gone < made[1], f"{gone} files")
+shell("cmd connectivity airplane-mode disable; svc wifi enable; svc data enable"); begun = time.time()
+while time.time() - begun < 240 and "isForeground=true" in service(): time.sleep(3)
+check("it goes on when the connection is back, and the service ends", there() > gone and time.time() - begun < 240, f"{gone} to {there()} files, {time.time()-begun:.0f} s")
+shell("dumpsys deviceidle unforce; dumpsys battery reset; input keyevent 224; input keyevent 82"); time.sleep(3); shell(f"am start -n {APP}/.Main"); time.sleep(3)
+state = json.loads(page("SnowStakeApp.kept()"))["sets"]
+check("all of it is there", all("at" in state.get(f"map-{k}-ut", {}) for k in ("roads", "terrain")), str({k: v for k, v in state.items() if k.endswith("-ut")}))
+page("SnowStakeApp.dropMap('map-roads-ut');SnowStakeApp.dropMap('map-terrain-ut')"); time.sleep(3)
 shell("cmd connectivity airplane-mode enable; svc wifi disable; svc data disable"); time.sleep(4)
 shell(f"am force-stop {APP}"); shell(f"am start -W -n {APP}/.Main"); time.sleep(15); look("offline")
 check("opens without a connection", page("document.querySelectorAll('#compare tbody tr').length") > 5)
