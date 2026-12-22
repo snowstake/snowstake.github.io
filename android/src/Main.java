@@ -199,6 +199,10 @@ public class Main extends Activity {
     class Bridge {
         /** Tells forward/page.html that this version can go on to the new address */
         @JavascriptInterface public boolean moves() { return true; }
+        /** Of the app itself, so that the page can say when there is a newer one */
+        @JavascriptInterface public int version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (PackageManager.NameNotFoundException never) { return 0; }
+        }
         @JavascriptInterface public int top() { return top; }
         @JavascriptInterface public int left() { return left; }
         @JavascriptInterface public int right() { return right; }

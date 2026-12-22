@@ -41,6 +41,7 @@ def filled(): return abs(page("innerHeight*devicePixelRatio") - tall) < 4
 def room(): return str(page("[innerHeight*devicePixelRatio,SnowStakeApp.top()]")) + f" of {tall}"
 check("the table keeps the bars", not filled() and page("SnowStakeApp.top()") == 0, room())
 check("page is open", page("document.querySelectorAll('#compare tbody tr, .spot').length") > 5, page("navigator.userAgent + ' ' + innerWidth + 'x' + innerHeight"))
+check("the app tells its version", page("SnowStakeApp.version()") > 100, str(page("SnowStakeApp.version()")))
 check("offline copy is kept", page("navigator.serviceWorker.ready.then(r=>!!r.active)") is True)
 page("mode='map';show();SnowStakeApp.full(true)"); time.sleep(15); look("map")   # full() too, for when the live page is older than the app
 check("the map fills the screen", filled() and page("SnowStakeApp.top()") > 10, room())

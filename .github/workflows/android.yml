@@ -17,7 +17,7 @@ jobs:
         env: {KEY_PASSWORD: testing}
         run: |
           keytool -genkeypair -keystore test.jks -alias test -keyalg RSA -validity 30 -storepass testing -dname CN=test
-          bash android/build.sh debug.apk ${{ github.run_number }} test.jks test debug
+          bash android/build.sh debug.apk $((101 + ${{ github.run_number }})) test.jks test debug
           bash android/build.sh plain.apk ${{ github.run_number }} test.jks test
           ls -l *.apk
       - name: Try it on an emulator
