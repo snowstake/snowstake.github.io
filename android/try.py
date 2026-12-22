@@ -142,6 +142,6 @@ shell("cmd connectivity airplane-mode disable; svc wifi enable; svc data enable"
 page("""SnowStakeApp.keep('{"sets":[]}')"""); time.sleep(3)
 check("the base map stays when the forecasts go", sorted(json.loads(page("SnowStakeApp.kept()"))["sets"]) == sorted(maps))
 page("SnowStakeApp.dropMap('map-')"); time.sleep(4)
-check("offline data can be deleted", json.loads(page("SnowStakeApp.kept()"))["sets"] == {} and shell(f"run-as {APP} ls no_backup/keep").strip() == "plan.json", shell(f"run-as {APP} ls no_backup/keep"))
+check("offline data can be deleted", json.loads(page("SnowStakeApp.kept()"))["sets"] == {} and shell(f"run-as {APP} ls no_backup/keep").split() == ["asked.json", "plan.json"] and shell(f"run-as {APP} cat no_backup/keep/asked.json").strip() == "[]", shell(f"run-as {APP} ls no_backup/keep") + shell(f"run-as {APP} cat no_backup/keep/asked.json"))   # nothing is asked for any more
 shell("input keyevent 3"); time.sleep(2); look("home")
 print("problems:", bad); sys.exit(bool(bad))
