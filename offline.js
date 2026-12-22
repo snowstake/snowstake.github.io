@@ -122,16 +122,16 @@ globalThis.offline = (() => {
 
   // Megabytes of each set, and per month. sizes: from build.py, {folder: {file: bytes}}
   function cost(plan, home, sizes) {
-    const out = {}; let month = 0;
+    const out = {}, months = {}; let month = 0;
     for (const s of plan.sets) {
       let b = 0;
       for (const f of s.files) {
         const path = f.startsWith(home) ? f.slice(home.length) : "", cut = path.lastIndexOf("/");
         b += sizes[path.slice(0, cut)]?.[path.slice(cut + 1)] ?? 0;
       }
-      out[s.name] = b / 1e6; month += b / 1e6 * (s.name === "page" ? 60 : s.name === "runs" ? 1 : 30 * 24 / s.hours);
+      out[s.name] = b / 1e6; month += months[s.name] = b / 1e6 * (s.name === "page" ? 60 : s.name === "runs" ? 1 : 30 * 24 / s.hours);
     }
-    return { sets: out, once: Object.values(out).reduce((a, b) => a + b, 0), month };
+    return { sets: out, months, once: Object.values(out).reduce((a, b) => a + b, 0), month };
   }
   return { plan, cost, base, weigh, few, points, squares, sheets, NONE };
 })();

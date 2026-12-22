@@ -25,7 +25,7 @@ assert(small.files.length < 40 && small.files.some(f => /any\/\d+-\d+\.bin$/.tes
 assert.deepEqual(offline.plan(offline.NONE, home, more).sets, []);
 assert.deepEqual(offline.few(hours).map(i => hours[i]), [0, 6, 12, 18, 24, 30, 36, 42, 48, 72, 96, 120, 144, 168, 192, 216, 240, 264, 288, 312, 336, 360]);
 const c = offline.cost({ sets: [{ name: "maps", hours: 24, files: [home + "a/b.bin", home + "a/none.bin"] }] }, home, { a: { "b.bin": 2e6 } });
-assert.deepEqual([c.once, c.month], [2, 60]);
+assert.deepEqual([c.once, c.month, c.months], [2, 60, { maps: 60 }]);
 // The base map: each set is one download within OpenFreeMap's limits, however large the region or long the list
 const outlines = JSON.parse(await readFile("site/ski/regions.json", "utf8").catch(() => readFile("regions.json", "utf8")));
 const busy = [...Array(300)].map((_, i) => ({ at: [35 + i % 20 * .7, -120 + Math.floor(i / 20) * 3] }));
