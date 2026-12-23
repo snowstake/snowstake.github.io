@@ -14,7 +14,14 @@ def site(name, lat, ft, inches, at=T):
 
 def test_reads_the_weather_services_list():
     got = stations.weather_service(HEAD + "ALP44_MADIS|ALPENTAL MID-MOUNTAIN|47.43410|-121.43490|4360 feet|snowdepth|2026-12-22 18|83.499|in|98045|\nX|CUT OFF|47.1|-12\nY|BAD|x|-121|10 feet|snowdepth|2026-12-22 18|1|in||\n")
-    assert got == {"ALP44_MADIS": ["Alpental Mid-Mountain", 47.4341, -121.4349, 4360, 83, T - 7200, "nws"]}
+    assert got == {"ALP44_MADIS": ["Alpental Mid-Mountain", 47.4341, -121.4349, 4360, 83, T - 7200, "nws", "madis"]}
+
+
+def test_whose_station():
+    known = {"SNTL": ("CHOI1", "CHOCOLATE GULCH SNOTEL"), "cocorahs": ("CO-BO-220", "BOULDER 4.7 ENE, CO"), "cdec": ("POSC1", "POISON RIDGE"), "madis": ("C3BKR_MADIS", "UC BAKER"), "airport": ("KSEA", "SEATTLE")}
+    assert all(stations.network(*of) == net for net, of in known.items()) and stations.network("CAN-BC-111", "") == "cocorahs"
+    assert [stations.network(k, "x") for k in ("CLN", "RICM4", "84602_MADIS")] == ["", "", ""]   # not told by the number
+
 
 
 def test_reads_british_columbia_in_inches_without_a_jump():
@@ -31,3 +38,9 @@ def test_leaves_out_doubles_old_and_unlikely_readings():
 
 def test_a_lone_station_may_be_deep():
     assert [s[0] for s in stations.merged([[site("lone", 60, 4000, 90), site("too deep", 65, 4000, 160)]], [], NOW)] == ["lone"]
+
+
+def test_two_broken_stations_do_not_support_each_other():
+    others = [site(n, 47 + k / 10, 5000, 20 + k) for k, n in enumerate("abcd", 1)]
+    around = stations.Around([*others, site("broken", 47.6, 5000, 175)])
+    assert not stations.likely(site("s", 47, 5000, 208), around) and stations.likely(site("s", 47, 5000, 50), around)

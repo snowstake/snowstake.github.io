@@ -35,7 +35,7 @@ def test_current_skips_silent_gauges(monkeypatch):
     station = lambda t, state: {"stationTriplet": t, "name": t, "latitude": 39, "longitude": -120, "elevation": 7000.4, "stateCode": state}
     monkeypatch.setattr(gauges, "stations", lambda: [station("a", "CA"), station("b", "AK"), station("c", "CO")])
     monkeypatch.setattr(gauges, "readings", lambda wanted, now: {t: (30, "x") for t in wanted if t != "c"})
-    assert gauges.current(NOW) == [{"name": t, "lat": 39, "lon": -120, "ft": 7000, "inches": 30, "time": "x"} for t in "ab"]
+    assert gauges.current(NOW) == [{"name": t, "lat": 39, "lon": -120, "ft": 7000, "inches": 30, "time": "x", "net": ""} for t in "ab"]
 
 def test_one_failed_batch_does_not_lose_the_others(monkeypatch):
     def get(path):

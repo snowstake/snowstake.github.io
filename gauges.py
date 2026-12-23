@@ -94,7 +94,7 @@ def current(now, places=None):
     if found and not got:
         raise RuntimeError("no gauge could be read")
     return [{"name": found[t]["name"], "lat": found[t]["latitude"], "lon": found[t]["longitude"], "ft": round(found[t]["elevation"]),
-             "inches": inches, "time": time} for t, (inches, time) in got.items()]
+             "inches": inches, "time": time, "net": found[t].get("networkCode") or ""} for t, (inches, time) in got.items()]
 
 
 def near(place, found):

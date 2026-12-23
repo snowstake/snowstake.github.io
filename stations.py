@@ -2,7 +2,7 @@
 
 One file of the National Weather Service's snow analysis (NOHRSC) has the reports of most networks: California's sensors, avalanche centers, ski areas, and
 observers of the Weather Service and CoCoRaHS. British Columbia publishes its automatic stations itself, every hour. Nobody checks these readings, so
-those far above everything around them are left out. Each station: [name, lat, lon, ft, inches, time in seconds, source]"""
+those far above everything around them are left out. Each station: [name, lat, lon, ft, inches, time in seconds, source, network where it is known]"""
 import csv
 import io
 import json
@@ -21,6 +21,9 @@ NWS = "https://www.nohrsc.noaa.gov/nsa/discussions_text/National/snowdepth/{0:%Y
 BC = "https://www.env.gov.bc.ca/wsd/data_searches/snow/asws/data/SD.csv"
 BC_PLACES = ("https://openmaps.gov.bc.ca/geo/pub/WHSE_WATER_MANAGEMENT.SSL_SNOW_ASWS_STNS_SP/ows?service=WFS&version=2.0.0&request=GetFeature"
              "&typeName=WHSE_WATER_MANAGEMENT.SSL_SNOW_ASWS_STNS_SP&outputFormat=json&srsName=EPSG:4326")
+# In the Weather Service's file: California's sensors by their number there, of the list of its Department of Water Resources (CDEC, sensor 18, December 2026; without the USDA's)
+CALIFORNIA = set("""POSC1 HRKC1 BLCC1 FOIC1 TMRC1 KSPC1 CVMC1 STMC1 SILC1 HRSC1 GNLC1 SLMC1 DDMC1 SFTC1 TIOC1 CRLC1 CXSC1 RELC1 WWRC1 BCBC1 SRAC1 TUMC1 CHMC1 GRMC1 TLUC1
+SDFC1 CWDC1 HNTC1 BLSC1 GVYC1 MAMC1 SHMC1 RCKC1 ERYC1 KIBC1 HIGC1 MDBC1 SLTC1 HYSC1""".split())
 OLD, SAME = timedelta(hours=48), .7   # miles within which two are one station
 
 
@@ -32,6 +35,19 @@ def fetch(url):
 def tidy(name):
     name = re.sub(r"\s+", " ", name).strip()
     return name if re.search("[a-z]", name) else re.sub(r"(^|[\s/(.-])([a-z])", lambda m: m[1] + m[2].upper(), re.sub(r", ?[A-Z]{2}$", "", name).lower())
+
+
+def network(key, name):
+    """Whose station it is, by its number in the Weather Service's file: "" where that does not tell"""
+    if "SNOTEL" in name.upper():
+        return "SNTL"
+    if re.fullmatch(r"[A-Z]{2,3}-[A-Z]{2,3}-\d+", key):
+        return "cocorahs"
+    if key.removesuffix("_MADIS") in CALIFORNIA:
+        return "cdec"
+    if re.fullmatch(r"\w*[A-Z]\w*_MADIS", key):
+        return "madis"
+    return "airport" if re.fullmatch("[KP][A-Z]{3}", key) else ""
 
 
 def weather_service(text):
@@ -46,7 +62,7 @@ def weather_service(text):
             if c[5] != "snowdepth" or c[8] != "in" or unit != "feet":
                 continue
             at = datetime.strptime(c[6], "%Y-%m-%d %H").replace(tzinfo=timezone.utc)
-            out[c[0]] = [tidy(c[1]), round(float(c[2]), 4), round(float(c[3]), 4), round(float(ft)), round(float(c[7])), int(at.timestamp()), "nws"]
+            out[c[0]] = [tidy(c[1]), round(float(c[2]), 4), round(float(c[3]), 4), round(float(ft)), round(float(c[7])), int(at.timestamp()), "nws", *filter(None, [network(c[0], c[1])])]
         except (IndexError, ValueError):   # a cut off or odd line
             continue
     return out
@@ -86,13 +102,15 @@ class Around:
 
 
 def likely(s, around):
-    """Not far above the deepest of the closest stations that are as high or higher. With fewer than two of them, only what can hardly be"""
+    """Not far above the deepest of the closest stations that are as high or higher, nor of the second deepest, as two broken ones can be near each other. With fewer than two of them, only what can hardly be"""
     if not 0 <= s[4] <= 400:
         return False
     if s[4] < 24:
         return True
-    there = [o[4] for _, o in around.near(s, 50) if o[3] > s[3] - 1000][:8]
-    return s[4] <= 1.5 * max(there) + 12 if len(there) > 1 else s[4] <= 150
+    there = sorted((o[4] for _, o in [g for g in around.near(s, 50) if g[1][3] > s[3] - 1000][:8]), reverse=True)
+    if len(there) < 2:
+        return s[4] <= 150
+    return s[4] <= 1.5 * there[0] + 12 and (len(there) < 4 or s[4] <= 2 * there[1] + 12)
 
 
 def merged(found, known, now):
