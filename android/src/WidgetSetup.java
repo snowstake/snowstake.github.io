@@ -41,19 +41,21 @@ public class WidgetSetup extends Activity {
         if (widget == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return; }
         data = new WidgetData(this);
         ScrollView all = new ScrollView(this);
-        all.setFitsSystemWindows(true);
+        LinearLayout whole = new LinearLayout(this);   // the places scroll, Save stays at the bottom
+        whole.setOrientation(LinearLayout.VERTICAL);
+        whole.setFitsSystemWindows(true);
+        whole.addView(all, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(20);
-        box.setPadding(pad, pad, pad, pad);
+        box.setPadding(pad, dp(6), pad, pad);
         all.addView(box);
-        setContentView(all);
-        text("Snow Stake widget", 22);
+        setContentView(whole);
 
         JSONArray lists = data.lists();
         if (lists.length() == 0) {
             text("Open Snow Stake once to load your lists, then add the widget again.", 16);
-            button("Open Snow Stake", v -> { startActivity(new Intent(this, Main.class)); finish(); });
+            button(box, "Open Snow Stake", v -> { startActivity(new Intent(this, Main.class)); finish(); });
             return;
         }
         JSONObject was = data.choice(widget);
@@ -74,7 +76,10 @@ public class WidgetSetup extends Activity {
 
         RadioGroup level = choose("Elevation", SIDES, java.util.Arrays.asList(LEVELS).indexOf(was.optString("level", "base")));
         RadioGroup order = choose("Order", new String[]{"As in the list", "Most snow first"}, was.optBoolean("most") ? 1 : 0);
-        button("Save", v -> save(LEVELS[level.getCheckedRadioButtonId()], order.getCheckedRadioButtonId() == 1));
+        LinearLayout below = new LinearLayout(this);
+        below.setPadding(pad, dp(6), pad, dp(10));
+        whole.addView(below);
+        button(below, "Save", v -> save(LEVELS[level.getCheckedRadioButtonId()], order.getCheckedRadioButtonId() == 1));
         text("Places", 14);
         text("Up to " + WidgetData.MOST + ". Tick none to follow the top of the list.", 14);
         ticks = new LinearLayout(this);
@@ -121,7 +126,7 @@ public class WidgetSetup extends Activity {
 
     int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
     void text(String s, int size) { TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setPadding(0, dp(10), 0, dp(4)); box.addView(t); }
-    void button(String s, View.OnClickListener act) { Button b = new Button(this); b.setText(s); b.setAllCaps(false); b.setOnClickListener(act); box.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52))); }
+    void button(LinearLayout in, String s, View.OnClickListener act) { Button b = new Button(this); b.setText(s); b.setAllCaps(false); b.setOnClickListener(act); in.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52))); }
     RadioGroup choose(String name, String[] of, int on) {
         text(name, 14);
         RadioGroup g = new RadioGroup(this);
