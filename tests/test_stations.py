@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 import json
 
+import pytest
+
 import stations
 
 NOW = datetime(2026, 12, 22, 20, tzinfo=timezone.utc)
@@ -44,3 +46,31 @@ def test_two_broken_stations_do_not_support_each_other():
     others = [site(n, 47 + k / 10, 5000, 20 + k) for k, n in enumerate("abcd", 1)]
     around = stations.Around([*others, site("broken", 47.6, 5000, 175)])
     assert not stations.likely(site("s", 47, 5000, 208), around) and stations.likely(site("s", 47, 5000, 50), around)
+
+
+def test_compared_with_the_snow_depth_map():
+    alone, other = stations.Around([]), stations.Around([site(n, 47 + k / 10, 5000, 5) for k, n in enumerate("abcd", 1)])
+    fits = lambda inches, near, around=alone: stations.likely(site("s", 47, 5000, inches), around, lambda s: near)
+    assert not fits(62, (0, 0)) and fits(23, (0, 0)) and not fits(0, (40, 60)) and fits(5, (40, 60))
+    assert fits(73, (72, 84), other) and not fits(73, None, other)   # the map also has it deep there
+    assert fits(140, None)   # not covered
+
+
+def test_reads_the_squares_of_the_snow_depth_map():
+    import tiles
+    import numpy as np
+    v = np.zeros((258, 258)); x, y = stations.pixel(site("s", 47, 0, 0)); v[y % 256 + 1, x % 256 + 1] = 5025; v[y % 256, x % 256 + 1] = 65535
+    asked, square = [], tiles.pack(tiles.corners(v))
+    def get(url):
+        asked.append(url)
+        if url.endswith("info.json"):
+            return json.dumps({"depth": "2026-12-22T06:00:00+00:00"}).encode()
+        if url.endswith("ok") or f"/{x // 256}/{y // 256}.bin" in url:
+            return square
+        raise stations.urllib.error.HTTPError(url, 404, "", {}, None)
+    now = datetime(2026, 12, 22, 20, tzinfo=timezone.utc)
+    near = stations.depth_map([site("s", 47, 0, 0), site("bare", 30, 0, 0), site("far north", 60, 0, 0)], now, get)
+    assert stations.unpack(square) == v.astype(int).ravel().tolist()
+    assert near(site("s", 47, 0, 0)) == (0, 655.35) and near(site("bare", 30, 0, 0)) == (0, 0) and near(site("n", 60, 0, 0)) is None
+    with pytest.raises(ValueError):
+        stations.depth_map([], now.replace(day=26), get)

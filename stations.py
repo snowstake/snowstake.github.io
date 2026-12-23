@@ -2,13 +2,15 @@
 
 One file of the National Weather Service's snow analysis (NOHRSC) has the reports of most networks: California's sensors, avalanche centers, ski areas, and
 observers of the Weather Service and CoCoRaHS. British Columbia publishes its automatic stations itself, every hour. Nobody checks these readings, so
-those far above everything around them are left out. Each station: [name, lat, lon, ft, inches, time in seconds, source, network where it is known]"""
+those far above everything around them, or far from the snow depth map, are left out. Each station: [name, lat, lon, ft, inches, time in seconds, source, network where it is known]"""
 import csv
+import gzip
 import io
 import json
 import math
 import re
 import sys
+import urllib.error
 import urllib.request
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -24,6 +26,7 @@ BC_PLACES = ("https://openmaps.gov.bc.ca/geo/pub/WHSE_WATER_MANAGEMENT.SSL_SNOW_
 # In the Weather Service's file: California's sensors by their number there, of the list of its Department of Water Resources (CDEC, sensor 18, December 2026; without the USDA's)
 CALIFORNIA = set("""POSC1 HRKC1 BLCC1 FOIC1 TMRC1 KSPC1 CVMC1 STMC1 SILC1 HRSC1 GNLC1 SLMC1 DDMC1 SFTC1 TIOC1 CRLC1 CXSC1 RELC1 WWRC1 BCBC1 SRAC1 TUMC1 CHMC1 GRMC1 TLUC1
 SDFC1 CWDC1 HNTC1 BLSC1 GVYC1 MAMC1 SHMC1 RCKC1 ERYC1 KIBC1 HIGC1 MDBC1 SLTC1 HYSC1""".split())
+SITE, SIDE = "https://snowstake.github.io/", 258   # our snow depth map as numbers: tiles.write_values
 OLD, SAME = timedelta(hours=48), .7   # miles within which two are one station
 
 
@@ -101,10 +104,66 @@ class Around:
         return sorted(((d, o) for a in (-1, 0, 1) for b in (-1, 0, 1) for o in self.squares.get((y + a, x + b), []) if o is not s and (d := apart(s, o)) < far), key=lambda g: g[0])
 
 
-def likely(s, around):
+def unpack(raw):
+    """The numbers of one square of the map, in hundredths of an inch: the other way around from tiles.corners and tiles.pack"""
+    b, n = gzip.decompress(raw), SIDE * SIDE
+    if len(b) != 2 * n:
+        raise ValueError("not a square of the map")
+    v = [b[i] | b[n + i] << 8 for i in range(n)]
+    for i in range(n):
+        if i % SIDE:
+            v[i] = (v[i] + v[i - 1]) & 65535
+    for i in range(SIDE, n):
+        v[i] = (v[i] + v[i - SIDE]) & 65535
+    return v
+
+
+def pixel(s):
+    """Column and row in the whole world at zoom 7"""
+    y = math.radians(s[1])
+    return int((s[2] + 180) / 360 * 32768), int((1 - math.log(math.tan(y) + 1 / math.cos(y)) / math.pi) / 2 * 32768)
+
+
+def depth_map(found, now, get=None):
+    """A function that gives the least and the most inches of the daily snow depth map (SNODAS) within about a mile of a station, or None where it does not tell"""
+    def read(url):
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": gauges.AGENT}), timeout=30) as r:
+            return r.read()
+    get = get or read
+    at = json.loads(get(SITE + "info.json")).get("depth")
+    if not at or now - datetime.fromisoformat(at) > timedelta(days=3):
+        raise ValueError(f"the map is from {at}")
+    get(SITE + "values/depth/ok")   # with this, a missing square means no snow
+
+    def square(k):
+        try:
+            return k, unpack(get(f"{SITE}values/depth/{k[0]}/{k[1]}.bin"))
+        except urllib.error.HTTPError as e:
+            return k, [0] * SIDE * SIDE if e.code == 404 else None
+        except (OSError, ValueError, EOFError):
+            return k, None
+    covered = lambda s: 24.1 <= s[1] <= 53.96 and -126.2 <= s[2] <= -62.3
+    with ThreadPoolExecutor(8) as pool:
+        squares = dict(pool.map(square, {(x // 256, y // 256) for x, y in (pixel(s) for s in found if covered(s))}))
+
+    def around(s):
+        x, y = pixel(s)
+        v = squares.get((x // 256, y // 256)) if covered(s) else None
+        near = v and [v[(y % 256 + 1 + j) * SIDE + x % 256 + 1 + i] / 100 for j in (-1, 0, 1) for i in (-1, 0, 1)]
+        return (min(near), max(near)) if near else None
+    return around
+
+
+def likely(s, around, mapped=lambda s: None):
     """Not far above the deepest of the closest stations that are as high or higher, nor of the second deepest, as two broken ones can be near each other. With fewer than two of them, only what can hardly be"""
     if not 0 <= s[4] <= 400:
         return False
+    near = mapped(s)
+    if near:   # a day old, and an estimate itself: of 871 stations of the USDA in December 2026, none was outside these margins
+        if not .25 * near[0] - 6 <= s[4] <= 2 * near[1] + 24:
+            return False
+        if s[4] <= 1.25 * near[1] + 6:   # deeper than its neighbors, but so is the map there
+            return True
     if s[4] < 24:
         return True
     there = sorted((o[4] for _, o in [g for g in around.near(s, 50) if g[1][3] > s[3] - 1000][:8]), reverse=True)
@@ -113,14 +172,14 @@ def likely(s, around):
     return s[4] <= 1.5 * there[0] + 12 and (len(there) < 4 or s[4] <= 2 * there[1] + 12)
 
 
-def merged(found, known, now):
+def merged(found, known, now, mapped=lambda s: None):
     """The recent and likely ones, each once, without those of gauges.py. found: lists, the preferred first"""
     least, seen, out = (now - OLD).timestamp(), Around([[g["name"], g["lat"], g["lon"], g["ft"], g["inches"], 0, ""] for g in known]), []
     for s in (s for part in found for s in part):
         if s[5] >= least and s[5] <= now.timestamp() + 7200 and not seen.near(s, SAME):
             seen.add(s)
             out.append(s)
-    return [s for s in out if likely(s, seen)]
+    return [s for s in out if likely(s, seen, mapped)]
 
 
 def collect(now):
@@ -145,7 +204,12 @@ if __name__ == "__main__":
     now = datetime.now(timezone.utc)
     try:   # the map then keeps the last ones, each with its time
         before = [s for source in sys.argv[3:] for s in gauges.last(source) or []]
-        found = merged([*collect(now), before], gauges.last(sys.argv[2]) or [], now)
+        parts, mapped = [*collect(now), before], lambda s: None
+        try:
+            mapped = depth_map([s for part in parts for s in part], now)
+        except Exception as e:   # then only the stations are compared with each other
+            print(f"The snow depth map could not be read: {e!r}")
+        found = merged(parts, gauges.last(sys.argv[2]) or [], now, mapped)
         if found:
             Path(sys.argv[1]).write_text(json.dumps(found, separators=(",", ":"), ensure_ascii=False), encoding="utf8")
             print(f"{len(found)} more snow stations")
