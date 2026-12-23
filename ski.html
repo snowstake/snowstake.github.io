@@ -486,8 +486,18 @@ addEventListener('popstate',e=>{const was=chosen,wasBeside=beside();history.scro
   if(e.state&&location.hash.length>1)syncer.code()&&!viewing?bare():history.replaceState(e.state,'','#'+mine.join(','));   // the list may have changed since
   compare();
   if(was&&!chosen){if(!wasBeside)scrollTo(0,listTop);rowLink(was)?.focus({preventScroll:true});if(mode==='map')pins[was]?.getElement()?.focus({preventScroll:true})}});
+// The Android app's widgets show places of these lists. Custom places are left out: their forecasts have no file of their own
+let widgetTimer=0;
+function tellWidget(){if(!globalThis.SnowStakeApp?.lists)return;clearTimeout(widgetTimer);widgetTimer=setTimeout(()=>{if(viewing)return;
+  SnowStakeApp.lists(JSON.stringify({cm:snowUnit==='cm',lists:lists().map(l=>({key:l.key,name:l.name,places:l.ids.filter(id=>!info(id).points&&!info(id).single).map(id=>[id,info(id).name])}))}))},500)}
+// A tap on a widget opens its place, or the table with its list
+globalThis.fromWidget=()=>{let go;try{go=JSON.parse(SnowStakeApp.going())}catch{return}
+  for(const d of document.querySelectorAll('dialog[open]'))d.close();
+  if(lists().some(l=>l.key===go.list)&&(viewing||go.list!==listKey))openList(go.list);
+  if(info(go.place)){if(chosen!==go.place)openPlace(go.place)}else{const table=()=>{mode='table';compare();scrollTo(0,0)};chosen?closePlace(table):table()}};
 function compare(){
   if(!areas.length)return;
+  tellWidget();
   if(sorted===RANGE&&!custom())sorted=SPANS.some(([h])=>h===picked[1])?picked[1]:168;
   listPick.update();tableModel.update();
   if(chosen&&!info(chosen))chosen=null;
@@ -1637,6 +1647,6 @@ snowMap.load('data/list.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;retu
   listOf=list.updated;areas=list.areas;areas.forEach(a=>{byId.set(a.id,a);a.key=plain(a.name+' '+a.region+' '+(REGIONS[a.region]||''))});
   now=Math.max(now,+new Date(list.start));$('old').hidden=now-new Date(list.start)<48*HOUR;
   $('when').textContent='Updated '+new Date(list.updated).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'. New forecasts arrive twice a day.';
-  chosen=history.state?.place??null;show();syncLight();syncer.sync();loadPasses().catch(()=>{})}).catch(()=>{$('old').textContent='Could not load the forecasts. Try refreshing the page.';$('old').hidden=false});
+  chosen=history.state?.place??null;show();syncLight();syncer.sync();loadPasses().catch(()=>{});globalThis.SnowStakeApp?.going&&fromWidget()}).catch(()=>{$('old').textContent='Could not load the forecasts. Try refreshing the page.';$('old').hidden=false});
 </script>
 </html>

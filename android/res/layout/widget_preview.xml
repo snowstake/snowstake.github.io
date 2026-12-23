@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/widget_back" android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+ <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+  <TextView android:id="@id/title" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="14sp" android:textColor="@color/ink" android:textStyle="bold" android:maxLines="1" android:ellipsize="end" android:text="My list" />
+  <TextView android:id="@id/when" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textColor="@color/soft" android:maxLines="1" android:text="6:00 PM" />
+ </LinearLayout>
+  <TextView android:id="@id/note" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="14sp" android:textColor="@color/soft" android:visibility="gone"/>
+ <LinearLayout android:id="@id/rows" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+<LinearLayout android:id="@id/row" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="bottom" android:paddingTop="0dp" android:paddingBottom="0dp">
+  <TextView android:id="@id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="3" android:textSize="11sp" android:textColor="@color/soft" android:maxLines="1" android:ellipsize="end" android:text="Base" />
+  <TextView android:id="@id/a" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="11sp" android:textColor="@color/soft" android:gravity="end" android:maxLines="2" android:text="Last\n24 h" />
+  <TextView android:id="@id/b" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="11sp" android:textColor="@color/soft" android:gravity="end" android:maxLines="2" android:text="Next\n24 h" />
+  <TextView android:id="@id/c" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="11sp" android:textColor="@color/soft" android:gravity="end" android:maxLines="2" android:text="Next\n72 h" />
+  <TextView android:id="@id/d" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="11sp" android:textColor="@color/soft" android:gravity="end" android:maxLines="2" android:text="Next\n7 days" />
+</LinearLayout>
+<LinearLayout android:id="@id/row" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="2.5dp" android:paddingBottom="2.5dp">
+  <TextView android:id="@id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="3" android:textSize="14sp" android:textColor="@color/ink" android:maxLines="1" android:ellipsize="end" android:text="Crystal Mountain" />
+  <TextView android:id="@id/a" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="14sp" android:textColor="@color/ink" android:gravity="end" android:maxLines="1" android:text="4&quot;" />
+  <TextView android:id="@id/b" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="14sp" android:textColor="@color/ink" android:gravity="end" android:maxLines="1" android:text="6&quot;" />
+  <TextView android:id="@id/c" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="14sp" android:textColor="@color/ink" android:gravity="end" android:maxLines="1" android:text="14&quot;" />
+  <TextView android:id="@id/d" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="14sp" android:textColor="@color/ink" android:gravity="end" android:maxLines="1" android:text="22&quot;" />
+</LinearLayout>
+<LinearLayout android:id="@id/row" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="2.5dp" android:paddingBottom="2.5dp">
+  <TextView android:id="@id/name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="3" android:textSize="14sp" android:textColor="@color/ink" android:maxLines="1" android:ellipsize="end" android:text="Stevens Pass" />
+  <TextView android:id="@id/a" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="14sp" android:textColor="@color/ink" android:gravity="end" android:maxLines="1" android:text="3&quot;" />
+  <TextView android:id="@id/b" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="14sp" android:textColor="@color/ink" android:gravity="end" android:maxLines="1" android:text="5&quot;" />
+  <TextView android:id="@id/c" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="14sp" android:textColor="@color/ink" android:gravity="end" android:maxLines="1" android:text="11&quot;" />
+  <TextView android:id="@id/d" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="14sp" android:textColor="@color/ink" android:gravity="end" android:maxLines="1" android:text="19&quot;" />
+</LinearLayout>
+ </LinearLayout>
+</LinearLayout>

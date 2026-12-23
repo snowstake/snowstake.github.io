@@ -1,6 +1,8 @@
 package io.github.surmofficial.snowstake;
 
 import android.app.Activity;
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
@@ -32,6 +34,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import org.json.JSONException;
+import org.json.JSONObject;
 
 /** Shows the Snow Stake page over the whole screen. Everything else is in the page itself. */
 public class Main extends Activity {
@@ -43,6 +46,7 @@ public class Main extends Activity {
     ValueCallback<Uri[]> choosing;  // the page waiting for a file
     boolean failed;
     boolean full;                   // the map is showing, which fills the whole screen
+    volatile String going;          // where a tap on a widget leads, until the page has asked
     volatile int top, left, right;  // room the camera needs on each side then, in the page's pixels
 
     static boolean ours(Uri to) {
@@ -57,6 +61,7 @@ public class Main extends Activity {
         ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {   // the page's sw.js asks for most files
             @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) { return keep.answer(request.getUrl(), request.getMethod()); }
         });
+        if (state == null) going = target(getIntent());
         page = new WebView(this);
         page.setBackgroundColor(getColor(R.color.night));
         WebSettings s = page.getSettings();
@@ -96,6 +101,22 @@ public class Main extends Activity {
         setContentView(frame);
         setBars();
         if (state == null || page.restoreState(state) == null) page.loadUrl(first());
+    }
+
+    /** A tap on a widget, while the app is open already */
+    @Override protected void onNewIntent(Intent what) {
+        super.onNewIntent(what);
+        setIntent(what);
+        String to = target(what);
+        if (to == null) return;
+        going = to;
+        page.evaluateJavascript("globalThis.fromWidget?.()", null);
+    }
+
+    static String target(Intent what) {
+        Uri to = what == null ? null : what.getData();
+        if (to == null || !"snowstake".equals(to.getScheme()) || !"widget".equals(to.getAuthority())) return null;
+        try { return new JSONObject().put("list", to.getQueryParameter("list")).put("place", to.getQueryParameter("place")).toString(); } catch (JSONException never) { return null; }
     }
 
     /** An app that was updated opens the old address once, which sends the lists kept there on to the new one. */
@@ -203,6 +224,21 @@ public class Main extends Activity {
         @JavascriptInterface public int version() {
             try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (PackageManager.NameNotFoundException never) { return 0; }
         }
+        /** The lists and the unit for snow, for the widgets: see WidgetData */
+        @JavascriptInterface public void lists(String text) {
+            WidgetData data = new WidgetData(Main.this);
+            try { new JSONObject(text); } catch (JSONException e) { return; }
+            if (text.equals(data.kept.getString("page", ""))) return;
+            data.kept.edit().putString("page", text).apply();
+            if (WidgetData.all(Main.this).length > 0) WidgetData.WORK.execute(data::refresh);
+        }
+        /** For the tests only: asks the home screen to add a widget */
+        @JavascriptInterface public boolean tryWidget() {
+            return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && AppWidgetManager.getInstance(Main.this).requestPinAppWidget(new ComponentName(Main.this, Widget.class), null, null);
+        }
+        /** Where a tap on a widget leads, once: {"list","place"}, or nothing */
+        @JavascriptInterface public String going() { String to = going; going = null; return to == null ? "" : to; }
         @JavascriptInterface public int top() { return top; }
         @JavascriptInterface public int left() { return left; }
         @JavascriptInterface public int right() { return right; }

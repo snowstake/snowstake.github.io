@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="widget">New snow at a few ski areas from your lists</string>
+  <color name="paper">#ffffff</color>
+  <color name="ink">#0c1a2b</color>
+  <color name="soft">#4d6077</color>
+  <dimen name="round">16dp</dimen>
+</resources>

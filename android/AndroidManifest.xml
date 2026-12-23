@@ -15,6 +15,18 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
+    <receiver android:name=".Widget" android:exported="false" android:label="Snow forecast table">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_UPDATE"/>
+      </intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget"/>
+    </receiver>
+    <activity android:name=".WidgetSetup" android:exported="true" android:label="Snow Stake widget" android:theme="@android:style/Theme.DeviceDefault.DayNight" android:excludeFromRecents="true">
+      <intent-filter>
+        <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+      </intent-filter>
+    </activity>
+    <service android:name=".WidgetJob" android:permission="android.permission.BIND_JOB_SERVICE"/>
     <service android:name=".KeepJob" android:permission="android.permission.BIND_JOB_SERVICE"/>
     <service android:name=".KeepService" android:exported="false" android:foregroundServiceType="dataSync"/>
   </application>
