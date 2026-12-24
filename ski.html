@@ -1382,7 +1382,9 @@ function background(){
   const terrain=ground(L.layerGroup()),
     photo=L.layerGroup([
       sheet('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg',{maxNativeZoom:15,attribution:'<a href="https://cloudless.eox.at">EOxCloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)'}),
-      sheet('https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}',{zIndex:2,minZoom:10,maxNativeZoom:16,bounds:[[24,-125],[49.4,-66.5]],attribution:'USGS The National Map'})]),
+      sheet('https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/{z}/{y}/{x}',{zIndex:2,minZoom:10,maxNativeZoom:16,bounds:[[24,-125],[49.4,-66.5]],attribution:'USGS The National Map'}),
+      sheet('https://imagery.geoplatform.gov/iipp/rest/services/NAIP/NAIP_plus/ImageServer/exportImage?bbox={box}&bboxSR=3857&imageSR=3857&size={px},{px}&format=jpg&f=image',{px:devicePixelRatio>1?512:256,zIndex:3,minZoom:devicePixelRatio>1?16:17,updateWhenZooming:false,bounds:[[24,-125],[49.4,-66.5]],attribution:'USDA NAIP, GeoPlatform',
+        box:({x,y,z})=>{const r=20037508.342789,s=2*r/2**z;return[x*s-r,r-(y+1)*s,(x+1)*s-r,r-y*s].join()}})]),   // 1 to 2 feet a pixel, drawn by the server for each square: only where the ready squares end
     snow=L.layerGroup(),all_={terrain,photo,snow};terrainGroup=terrain;
   const pick=()=>{dayBox.hidden=kind!=='snow';if(kind==='snow')snowPictures(snow);else snowAsk++;if(kind!=='snow')shot.hidden=true;fadeStart();showFeatures();showContours();showRuns();showUnits();canada(big)};
   const control=L.control.layers({'Terrain':terrain,'Satellite':photo,'Recent satellite':snow},null,{position:innerWidth>760?'topright':'bottomright'}).addTo(big);
