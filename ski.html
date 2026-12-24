@@ -1645,6 +1645,9 @@ async function renew(back){const busy=()=>document.hidden||!!document.querySelec
   if(!listOf||busy()||Date.now()-looked<30*6e4)return;looked=Date.now();
   try{const {updated}=await getJson('data/list.json');if((updated!==listOf||Date.now()-begun>3*HOUR)&&!busy())location.reload()}catch{}}
 document.addEventListener('visibilitychange',()=>renew(true));setInterval(renew,5*6e4);
+// The connection is back: what could not be loaded is asked for again
+addEventListener('online',()=>{if(!listOf)return;const again=Object.keys(failed);for(const n in lineFiles)if(lineFiles[n].failed)delete lineFiles[n];if(briefFailed){briefFile=null;loadBrief()}
+  for(const id of again){delete failed[id];document.getElementById('a-'+id)?.remove();card(id)}compare()});
 snowMap.load('data/list.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(list=>{
   listOf=list.updated;areas=list.areas;areas.forEach(a=>{byId.set(a.id,a);a.key=plain(a.name+' '+a.region+' '+(REGIONS[a.region]||''))});
   now=Math.max(now,+new Date(list.start));$('old').hidden=now-new Date(list.start)<48*HOUR;
