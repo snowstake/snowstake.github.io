@@ -1,5 +1,8 @@
 from datetime import datetime, timezone
 import json
+import os
+import shutil
+import subprocess
 
 import pytest
 
@@ -74,3 +77,12 @@ def test_reads_the_squares_of_the_snow_depth_map():
     assert near(site("s", 47, 0, 0)) == (0, 655.35) and near(site("bare", 30, 0, 0)) == (0, 0) and near(site("n", 60, 0, 0)) is None
     with pytest.raises(ValueError):
         stations.depth_map([], now.replace(day=26), get)
+
+
+@pytest.mark.skipif(not shutil.which("node") and not os.environ.get("CI"), reason="needs Node; runs on GitHub")
+def test_the_week_at_a_station_is_read_without_faults():
+    code = """(0,eval)(require("fs").readFileSync("point.js","utf8"));const W=stationWeek,values=[20,21,90,21,null,22].map((value,i)=>({date:`2026-12-22 0${i}:00`,value}));
+    const list=[{stationTriplet:"1",latitude:40,longitude:-110},{stationTriplet:"2",latitude:45,longitude:-110,dataTimeZone:-9}],w=W.read([{data:[{stationElement:{elementCode:"SNWD"},values}]}],-8),H=36e5,line=[[0,10],[H*12,14],[H*24,17]];
+    console.log(JSON.stringify([W.site(list,{lat:45,lon:-110.01}),W.site([],{lat:1,lon:1}),w.depth.map(p=>p[1]),new Date(w.depth[0][0]).toISOString(),w.water,W.read([],-8).depth,W.change(line,24),W.change(line,162),W.change([],24)]))"""
+    got = json.loads(subprocess.run(["node", "-e", code], capture_output=True, text=True, check=True).stdout)
+    assert got == [{"id": "2", "zone": -9}, None, [20, 21, 21, 22], "2026-12-22T08:00:00.000Z", None, [], 7, None, None]

@@ -212,3 +212,27 @@ globalThis.createPoint = load => {
   const square = async (lat, lon) => cell(await ready(), lat, lon).join();   // for the tests
   return { ready, covered, forecast, totals, air, lift, square };
 };
+
+// The last week at one of the USDA's stations, from its own service, for the graph on the map
+globalThis.stationWeek = (() => {
+  const HOUR = 36e5, API = "https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1/", number = v => v === null || v === undefined || v === "" || !Number.isFinite(+v) || +v <= -900 ? null : +v;
+  const siteUrl = name => `${API}stations?stationTriplets=*:*:SNTL,*:*:SNTLT,*:*:MSNT&activeOnly=true&stationNames=${encodeURIComponent(name)}`;
+  // Names are not unique, so the station of that name at the same place
+  function site(list, { lat, lon }) {
+    const off = s => Math.hypot(s.latitude - lat, s.longitude - lon), s = [...list].sort((a, b) => off(a) - off(b))[0];
+    return s && off(s) < .05 ? { id: s.stationTriplet, zone: s.dataTimeZone ?? -8 } : null;
+  }
+  const weekUrl = id => `${API}data?stationTriplets=${id}&elements=SNWD,WTEQ,TOBS&duration=HOURLY&beginDate=-168&endDate=0`;
+  // depth: [[time, inches]] every hour, without values far from the ones around them, which are faults of the sensor. water: inches in the snow. temp: °F
+  function read(answer, zone) {
+    const of = code => (answer[0]?.data.find(d => d.stationElement.elementCode === code)?.values ?? []).map(v => [Date.parse(v.date.replace(" ", "T") + "Z") - zone * HOUR, number(v.value)]).filter(([, v]) => v !== null);
+    const raw = of("SNWD").filter(([, v]) => v >= 0 && v <= 400), depth = raw.filter(([, v], i) => { const near = raw.slice(Math.max(0, i - 3), i + 4).map(p => p[1]).sort((a, b) => a - b); return Math.abs(v - near[near.length >> 1]) <= 6 });
+    return { depth, water: of("WTEQ").at(-1)?.[1] ?? null, temp: of("TOBS").at(-1)?.[1] ?? null };
+  }
+  // How much it changed in the last hours; null without a reading from about then
+  function change(depth, hours) {
+    const last = depth.at(-1); if (!last) return null; const t = last[0] - hours * HOUR, then = depth.reduce((a, b) => Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a);
+    return Math.abs(then[0] - t) <= 3 * HOUR ? last[1] - then[1] : null;
+  }
+  return { siteUrl, site, weekUrl, read, change };
+})();
