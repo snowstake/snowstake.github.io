@@ -70,7 +70,7 @@ def offline_sizes():
     data = SITE / "ski" / "data"
     if not data.is_dir():
         return
-    folders = [SITE, SITE / "ski", SITE / "ski" / "leaflet", data]
+    folders = [SITE, SITE / "ski", SITE / "ski" / "leaflet", SITE / "ski" / "loading", data]
     for top in (data / "any", SITE / "ski" / "runs", *(SITE / kind / name for kind in ("tiles", "values") for name in ("past-1day", "past-2day", "past-3day", "depth"))):
         folders += [top, *(d for d in top.rglob("*") if d.is_dir())]
     sizes = {f.relative_to(SITE).as_posix(): {p.name: p.stat().st_size for p in f.iterdir() if p.is_file()} for f in folders if f.is_dir()}
@@ -236,13 +236,13 @@ def main():
             missing("Ski area dashboard" if a is south else "Ski areas in Alaska", e)
     if south in ready:
         resorts.publish(data, [p for p, _ in done], run, now, [r for _, r in done], depths, places, fell, deep)
-        for f in ("sync.js", "features.js", "snow.js", "offline.js", "regions.json", "borders.json", "passes.json"):
+        for f in ("load.js", "sync.js", "features.js", "snow.js", "offline.js", "regions.json", "borders.json", "passes.json"):
             shutil.copy(f, SITE / "ski")
         write_page("ski.html", SITE / "ski" / "index.html", MAP_SCRIPTS, "blob:")
         shutil.copy("point.js", SITE / "ski")
         shutil.copytree("leaflet", SITE / "ski" / "leaflet")
         shutil.copytree("app", SITE / "ski", dirs_exist_ok=True)   # icons and what makes the page installable
-        for folder in ("landmarks", "runs"):
+        for folder in ("landmarks", "runs", "loading"):
             shutil.copytree(folder, SITE / "ski" / folder)
         (data / "gauges.json").write_text(json.dumps(depths and readings), encoding="utf8")
         print(f"{len(done)} ski areas")

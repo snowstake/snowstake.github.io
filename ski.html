@@ -261,9 +261,10 @@ body.full:not(.folded) #top{display:flex;flex-wrap:wrap;gap:10px 8px;background:
 body.full:not(.folded) #heights{width:100%}body.full:not(.folded) #heights button{flex:1 1 auto}body.full:not(.folded) #top #span{padding:2px;border-radius:10px;margin-bottom:10px}body.full:not(.folded) #top #span button{min-height:26px;border-radius:8px;padding:0}body.full:not(.folded) :is(#era,#heights) button{min-height:32px}}
 @media (max-width:385px){body:not(.full) #top>#views{padding:0 10px}body:not(.full) #top .pickbtn{padding:0 9px}#optionpick .pickbtn{padding:0 10px}}
 @media (max-width:365px){#optionpick .pickbtn{padding:0 9px}#optionpick .pickbtn b{font-size:.8125rem}#optionpick .pickbtn::after{display:none}#compare .bar{gap:8px 5px}#compare .bar .panes button{padding:2px 3px;font-size:.71875rem}}
+html:has(#loading:not(.out)){overflow:hidden}#loading{position:fixed;inset:0;z-index:3000;overflow:hidden;background:var(--page);transition:opacity .35s}#loading.out{opacity:0;pointer-events:none}#loading img{position:absolute;width:100%;height:100%;object-fit:cover;object-position:50% 10%;opacity:0;transition:opacity .25s}#loading img.in{opacity:1}#loading::before{content:"";position:absolute;z-index:1;inset:0;background:radial-gradient(max(330px,46vw) max(180px,44vh) at 50% max(15%,120px),#070d1838,#070d1829 30%,#070d1814 60%,#070d1806 82%,#070d1800)}#loading.bright::before{background:radial-gradient(max(360px,58vw) max(200px,50vh) at 50% max(15%,120px),#070d184d,#070d1838 30%,#070d181a 60%,#070d1808 82%,#070d1800)}#loading b{position:absolute;z-index:1;left:0;right:0;top:12%;text-align:center;color:#fff;font-size:2.6rem;font-weight:700;line-height:1.1;letter-spacing:-.03em;text-shadow:0 0 26px #000a,0 1px 10px #0009,0 0 3px #0007}#loading b::before{content:"";display:block;width:52px;height:43px;margin:0 auto 12px;background:linear-gradient(135deg,#4cc9ff,#9d7bff);clip-path:polygon(0 100%,36% 22%,52% 52%,68% 0,100% 100%)}#loading i{position:absolute;z-index:1;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,#4cc9ff,#9d7bff);transform:scaleX(0);transform-origin:0;transition:transform .5s ease-out}
 </style>
 <main>
-<button id="tablehelp" class="helper" title="Help: what each part does" aria-label="Help: what each part does" hidden>?</button><button id="sync">Sync</button>
+<button id="tablehelp" class="helper" title="Help: what each part does" aria-label="Help: what each part does" hidden>?</button><button id="sync">Sync</button><script src="load.js"></script>
 <div id="top"><h1><a id="home" href="./" title="Back to the map or table">Snow Stake</a></h1>
 <p class="warn" id="old" hidden>This forecast is out of date. The automatic update may have stopped.</p>
 <div id="find"><input id="q" type="search" autocomplete="off" placeholder="Add a place by name" aria-label="Add a place"><button id="bypass">Ski passes</button><ul id="hits"></ul></div>
@@ -533,10 +534,11 @@ function compare(){
   $('views').title=$('views').lastElementChild.textContent=mode==='map'?'Table':'Map';$('tablehelp').hidden=away||mode==='map';tableModel.hidden=away||mode==='map';
   placeTimes();
   if(!$('mapview').hidden)overview();
-  if($('compare').hidden)return;
+  if($('compare').hidden){if(chosen)globalThis.loading?.done();return}
   if(short_()&&!brief)loadBrief();
-  if(!mine.length&&!all){$('compare').replaceChildren(el('p',{textContent:'This list is empty. Use the box above to add a ski area or a custom location, or turn on Show all resorts.'}),...(phone.matches?[el('button',{textContent:'Show all resorts',onclick(){setAll(true);compare()}})]:[]));return}
+  if(!mine.length&&!all){globalThis.loading?.done();$('compare').replaceChildren(el('p',{textContent:'This list is empty. Use the box above to add a ski area or a custom location, or turn on Show all resorts.'}),...(phone.matches?[el('button',{textContent:'Show all resorts',onclick(){setAll(true);compare()}})]:[]));return}
   const list=all&&brief?places():mine,data=id=>loaded[id]||brief?.[id],waiting=list.filter(id=>!data(id)),collate=new Intl.Collator(undefined,{numeric:true});
+  if(!waiting.length||briefFailed)globalThis.loading?.done();   // the screen of load.js
   const both=(split?wider:wide).matches;if(!both&&sorted!=='name')pane=sorted===DEPTH?'depth':sorted<0?'past':'next';
   const before=[[DEPTH,'Depth'],...AGO],ahead=custom()?[[RANGE,pickedName()],...SPANS.filter(([h])=>both||phone.matches||h!==72)]:SPANS,cols=both?[...before,...ahead]:pane==='depth'?before.slice(0,1):pane==='past'?AGO:ahead,mark=h=>both&&(h===DEPTH||h===-24)?' edge':'';
   const rows=list.filter(data).map(id=>({id,d:data(id),name:label(info(id)),by:sorted==='name'?0:amount(data(id),height,sorted)[0]??-1})).sort((a,b)=>sorted==='name'?collate.compare(a.name,b.name)*(backward?-1:1):b.by-a.by);
@@ -1467,7 +1469,7 @@ async function overview(){
   if($('mapview').hidden)return;
   if(!big){big=L.map('overmap',{maxZoom:17,minZoom:3,zoomControl:false});corners(big);
     new ResizeObserver(low).observe($('key'));
-    grounds(big);background();big.on('moveend',()=>canada(big));big.on('zoomend',showContours);big.on('movestart',()=>{if(away_())$('mapsay').textContent=''});
+    grounds(big);background();globalThis.loading?.hear(big);big.on('moveend',()=>canada(big));big.on('zoomend',showContours);big.on('movestart',()=>{if(away_())$('mapsay').textContent=''});
     const names=()=>{$('overmap').classList.toggle('named',big.getZoom()>=9);$('overmap').classList.toggle('near',big.getZoom()>=8)};big.on('zoomend',names);big.on('moveend',()=>{if(sites&&deep())drawSites()});big.on('click',e=>{const g=e.latlng.wrap();if(onMap())place(picking,g.lat,g.lng)});big.on('contextmenu',e=>{const g=e.latlng.wrap();if(!onMap())quickSpot(g.lat,g.lng)});   // a long press on touch screens
     big.setView([43,-112],5);names();
     layerList().then(x=>{layers=x;setUpOverlay()}).catch(()=>{$('mapsay').textContent='Could not load the snowfall layers. Try refreshing the page.'})}
@@ -1547,11 +1549,11 @@ if(globalThis.SnowStakeApp?.keep){
       try{const f=await learn();if(n!==turn)return;const all=planOf({...want,forecasts:true,maps:true,past:true,depth:true},f),c=offline.cost(all,HOME,f.sizes),known=c.once>1.5&&!!c.months,maps=want.maps||want.past||want.depth;
         const lists_=known?offline.cost(planOf({...offline.NONE,forecasts:true,spots:false},f),HOME,f.sizes).months.forecasts:0,whole=!known?0:want.spots?c.months.forecasts:offline.cost(planOf({...offline.NONE,forecasts:true,regions:want.regions},f),HOME,f.sizes).months.forecasts;
         for(const k in use)use[k].textContent=!known||k!=='forecasts'&&!want.regions.length?'':k==='forecasts'?`${size(lists_)} a month`:k==='spots'?`+ ${size(whole-lists_)} a month`:`${size(c.months[k])} a month`;   // also of what is not ticked, to compare
-        const mine=all.sets.filter(s=>s.name==='page'||(s.name==='runs'?maps:want[s.name])),sum=(list,of)=>list.reduce((t,s)=>t+of[s.name],0),free=mine.filter(s=>s.wifi),any=mine.filter(s=>!s.wifi);
+        const mine=all.sets.filter(s=>['page','photos'].includes(s.name)||(s.name==='runs'?maps:want[s.name])),sum=(list,of)=>list.reduce((t,s)=>t+of[s.name],0),free=mine.filter(s=>s.wifi),any=mine.filter(s=>!s.wifi);
         cost.textContent=!some(want)?'Choose what to download.':lacks?'Choose at least one region for the maps.':!known?'':`About ${size(sum(mine,c.sets))} on this phone. Up to ${size(sum(any,c.months))} a month on any connection, with updates of the app`+(free.length?`, and ${size(sum(free,c.months))} on Wi-Fi only.`:'.');
         rows.weigh(f)}catch{if(n===turn){cost.textContent='Connect to the internet to change this.';save.disabled=true}}}
     function status(){const k=keeper();if(!k)return;rows();const sets=Object.entries(k.sets??{}),saved_=chosen_();drop.hidden=!sets.length;
-      state.replaceChildren(...sets.filter(([n])=>!['page','runs'].includes(n)&&!n.startsWith('map-')).map(([n,s])=>el('p',{className:'soft',textContent:`${NAMES[n]}: `+(s.at?`downloaded ${when(s.at)}, ${size(s.bytes/1e6)}`:'not downloaded yet')+(s.trouble==='space'?'. Not enough space on the phone.':s.trouble&&k.doing!==n?'. The last try did not finish; it goes on by itself.':!s.at&&!k.doing&&!k.wifi&&(n==='forecasts'?saved_.forecastsWifi:saved_.mapsWifi)?'. Waiting for Wi-Fi.':'')})),
+      state.replaceChildren(...sets.filter(([n])=>!['page','photos','runs'].includes(n)&&!n.startsWith('map-')).map(([n,s])=>el('p',{className:'soft',textContent:`${NAMES[n]}: `+(s.at?`downloaded ${when(s.at)}, ${size(s.bytes/1e6)}`:'not downloaded yet')+(s.trouble==='space'?'. Not enough space on the phone.':s.trouble&&k.doing!==n?'. The last try did not finish; it goes on by itself.':!s.at&&!k.doing&&!k.wifi&&(n==='forecasts'?saved_.forecastsWifi:saved_.mapsWifi)?'. Waiting for Wi-Fi.':'')})),
         ...(k.doing&&!/^map-(roads|terrain)-/.test(k.doing)?[el('p',{textContent:`Downloading ${(NAMES[k.doing]??'base map').toLowerCase()}: ${k.done} of ${k.total} files`}),el('progress',{max:k.total||1,value:k.done})]:[]),
         ...(!k.doing&&k.online&&!k.wifi&&sets.some(([n,s])=>n.startsWith('map-')?s.wifi:!s.at)?[el('button',{textContent:'Download now without Wi-Fi',onclick(){SnowStakeApp.keepNow();keptAt=0}})]:[]))}
     save.onclick=async()=>{save.disabled=true;try{const f=await learn(),ok=SnowStakeApp.keep(JSON.stringify(planOf(want,f)));if(!ok)throw 0;localStorage.setItem('ski-offline',JSON.stringify(want));say_.textContent='Saved. New forecasts download by themselves.';keptAt=0;offerMaps(want).catch(()=>{})}catch{say_.textContent='Could not save. Try again with a connection.'}save.disabled=false;keptAt=0;status()};
@@ -1702,6 +1704,6 @@ snowMap.load('data/list.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;retu
   listOf=list.updated;areas=list.areas;areas.forEach(a=>{byId.set(a.id,a);a.key=plain(a.name+' '+a.region+' '+(REGIONS[a.region]||''))});
   now=Math.max(now,+new Date(list.start));$('old').hidden=now-new Date(list.start)<48*HOUR;
   $('when').textContent='Updated '+new Date(list.updated).toLocaleString([],{weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'. New forecasts arrive twice a day.';
-  chosen=history.state?.place??null;show();syncLight();syncer.sync();loadPasses().catch(()=>{});globalThis.SnowStakeApp?.going&&fromWidget()}).catch(()=>{$('old').textContent='Could not load the forecasts. Try refreshing the page.';$('old').hidden=false});
+  chosen=history.state?.place??null;show();syncLight();syncer.sync();loadPasses().catch(()=>{});globalThis.SnowStakeApp?.going&&fromWidget()}).catch(()=>{$('old').textContent='Could not load the forecasts. Try refreshing the page.';$('old').hidden=false;globalThis.loading?.done()});
 </script>
 </html>

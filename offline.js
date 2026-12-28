@@ -2,7 +2,8 @@
 // Works in the page and in Node. plan() turns the reader's choices into sets of addresses; cost() says how much they are.
 globalThis.offline = (() => {
   const STATUS = "https://raw.githubusercontent.com/snowstake/snowstake.github.io/status/";
-  const SHELL = ["index.html", "point.js", "sync.js", "snow.js", "offline.js", "features.js", "leaflet/leaflet.js", "leaflet/leaflet.css", "regions.json", "borders.json", "passes.json", "manifest.webmanifest", "icon-192.png"];
+  const PHOTOS = Array.from({ length: 5 }, (_, i) => `loading/${i + 1}.webp`);   // of the loading screen (load.js), as a phone shows them
+  const SHELL = ["index.html", "load.js", "point.js", "sync.js", "snow.js", "offline.js", "features.js", "leaflet/leaflet.js", "leaflet/leaflet.css", "regions.json", "borders.json", "passes.json", "manifest.webmanifest", "icon-192.png"];
   const NORTH = ["AK", "YT", "BC", "NT", "AB"];   // where the grid for Alaska and northwestern Canada may be needed
   const NONE = { forecasts: false, forecastsWifi: false, spots: true, maps: false, mapsWifi: true, twice: false, past: false, depth: false, regions: [] };
 
@@ -88,6 +89,7 @@ globalThis.offline = (() => {
     }
     if (want.past) add("past", home + "info.json", want.mapsWifi, 24, more.days.flatMap(d => pictures(`past-${d}day`)));
     if (want.depth) add("depth", home + "info.json", want.mapsWifi, 24, pictures("depth"));
+    add("photos", ski + "loading/5.webp", want.mapsWifi, 720, PHOTOS.map(f => ski + f));   // read again once a month
     return { sets };
   }
   // Points all over the part of the world the maps cover, for the far view
@@ -133,5 +135,5 @@ globalThis.offline = (() => {
     }
     return { sets: out, months, once: Object.values(out).reduce((a, b) => a + b, 0), month };
   }
-  return { plan, cost, base, weigh, few, points, squares, sheets, NONE };
+  return { plan, cost, base, weigh, few, points, squares, sheets, NONE, SHELL, PHOTOS };
 })();

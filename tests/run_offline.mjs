@@ -10,7 +10,9 @@ const box = (w, s, e, n) => [[w, s, e - w, 0, 0, n - s, w - e, 0].map(v => Math.
 const more = { places: [{ id: "0123456789", at: [50, -123] }, { points: [[45, -110], [45.1, -110.1]] }], outlines: { CO: box(-109.05, 37, -102.05, 41), AK: box(-150, 60, -145, 64) }, grids: [one("", lambert)], days: [1, 2, 3] };
 const home = "https://example.org/", want = { ...offline.NONE, forecasts: true, maps: true, past: true, depth: true, regions: ["CO"] };
 const { sets } = offline.plan(want, home, more), files = name => new Set(sets.find(s => s.name === name).files);
-assert.deepEqual(sets.map(s => [s.name, s.wifi, s.hours]), [["page", false, 12], ["forecasts", false, 12], ["maps", true, 24], ["runs", true, 24], ["past", true, 24], ["depth", true, 24]]);
+assert.deepEqual(sets.map(s => [s.name, s.wifi, s.hours]), [["page", false, 12], ["forecasts", false, 12], ["maps", true, 24], ["runs", true, 24], ["past", true, 24], ["depth", true, 24], ["photos", true, 720]]);
+for (const f of offline.PHOTOS) for (const g of [f, f.replace(".", "w.")]) await readFile(g);   // a photo for phones and a wide one for each
+assert.equal(+(await readFile("load.js", "utf8")).match(/PHOTOS = (\d+)/)[1], offline.PHOTOS.length);
 for (const s of sets) assert.equal(new Set(s.files).size, s.files.length, s.name);
 // every square that any spot of the region needs
 for (let lat = 37.01; lat < 41; lat += .07) for (let lon = -109; lon < -102.1; lon += .07) {
