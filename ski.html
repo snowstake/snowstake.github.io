@@ -1386,6 +1386,8 @@ const drawing=()=>globalThis.featureLayer?Promise.resolve():new Promise((done,fa
 // Ski runs, over every base map from zoom 11
 let runs=true;try{runs=localStorage.getItem('ski-runs')!=='off'}catch{}
 const runBox=el('input',{type:'checkbox',checked:runs}),runNote=el('p',{className:'soft'}),runKey=el('p',{className:'runkey'},...[['#22b45c','Easy'],['#2f7bff','Intermediate'],['#101418','Advanced, expert'],['#8b93a1','Not given']].map(([c,t])=>{const i=el('i');i.style.background=c;return el('span',{},i,t)})),runRow=el('div',{className:'day'},el('label',{},runBox,' Ski runs'),runKey,runNote);runNote.setAttribute('role','status');
+// What could not be loaded is tried again by itself: after a while, and when the connection is back
+const retries=new Map(),retry=f=>{if(!retries.has(f))retries.set(f,setTimeout(()=>{retries.delete(f);f()},10000))};addEventListener('online',()=>{for(const [f,t] of [...retries]){clearTimeout(t);retries.delete(f);f()}});
 const runsOn=m=>runBox.checked&&m.getZoom()>=11;
 async function drawRuns(m){
   if(!runsOn(m)){if(m.runs&&m.hasLayer(m.runs))m.runs.remove();return}
@@ -1395,7 +1397,7 @@ async function drawRuns(m){
   if(!m.hasLayer(m.runs)){m.runs.keys=null;m.runs.addTo(m)}
   await featureLayer.fill(m.runs,m)}
 async function showRuns(){runKey.hidden=!runBox.checked;runNote.textContent='';
-  try{await drawRuns(big)}catch{if(runsOn(big))runNote.textContent='Ski runs could not be loaded.'}}
+  try{await drawRuns(big)}catch{if(runsOn(big)){runNote.textContent='Ski runs could not be loaded.';retry(showRuns)}}}
 runBox.onchange=()=>{try{localStorage.setItem('ski-runs',runBox.checked?'':'off')}catch{}showRuns()};
 async function showFeatures(){
   const on=()=>featureBox.checked&&kind!=='terrain'&&!storedMap();featureRow.hidden=kind==='terrain';featureNote.textContent='';
@@ -1403,7 +1405,7 @@ async function showFeatures(){
   try{await drawing();
     if(!big.getPane('features')){const p=big.createPane('features');p.style.zIndex=250;p.style.pointerEvents='none'}   // above the colors, under the icons
     const unit=units,layer=drawn??await featureLayer('features',unit);if(unit!==units)return;drawn??=layer;if(on()&&!big.hasLayer(drawn)){drawn.addTo(big);big.attributionControl.addAttribution(CREDIT)}
-  }catch{if(on())featureNote.textContent='Roads and names could not be loaded.'}}
+  }catch{if(on()){featureNote.textContent='Roads and names could not be loaded.';retry(showFeatures)}}}
 const CREDIT='<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 featureBox.onchange=()=>{try{localStorage.setItem('ski-features',featureBox.checked?'':'off')}catch{}showFeatures()};
 // Contour lines over the pictures, in the chosen unit. The terrain map has its own
@@ -1416,7 +1418,7 @@ async function showContours(){
   try{if(contours?.unit!==units){dropContours();contours=null;await drawing();const unit=units,layer=await featureLayer.contours('contours',unit);if(n!==contourAsk)return;layer.unit=unit;contours=layer}
     if(!big.getPane('contours')){const p=big.createPane('contours');p.style.zIndex=245;p.style.pointerEvents='none'}   // above the colors, under the roads
     if(on()&&!big.hasLayer(contours)){contours.addTo(big);big.attributionControl.addAttribution(HEIGHTS)}
-  }catch{if(n===contourAsk&&on())contourNote.textContent='Contour lines could not be loaded.'}}
+  }catch{if(n===contourAsk&&on()){contourNote.textContent='Contour lines could not be loaded.';retry(showContours)}}}
 contourBox.onchange=()=>{try{localStorage.setItem('ski-contours',contourBox.checked?'':'off')}catch{}showContours()};
 // Feet or meters for every height on the page, inches or centimeters for all snow. In the map's layers box and above the table
 const unitRow=unitBox();unitRow.classList.add('day');

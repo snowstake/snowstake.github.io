@@ -53,7 +53,8 @@ globalThis.featureLayer = (() => {
       label("region", "place", 4, name, [4, 11, 7, 16], { filter: is("state", "province"), layout: { "text-transform": "uppercase", "text-letter-spacing": .12 }, color: "rgba(255,255,255,.85)" })] });
 
   let files;
-  const add = (tag, [path, integrity], more) => new Promise((done, fail) => document.head.append(Object.assign(document.createElement(tag), { crossOrigin: "anonymous", integrity, onload: done, onerror: () => fail(Error(path)), ...more(CDN + path) })));
+  const got = {};   // what has come is not asked for again when another file failed
+  const add = (tag, [path, integrity], more) => got[path] ??= new Promise((done, fail) => { const e = Object.assign(document.createElement(tag), { crossOrigin: "anonymous", integrity, onload: done, onerror: () => { delete got[path]; e.remove(); fail(Error(path)) }, ...more(CDN + path) }); document.head.append(e) });
   const load = () => files ??= (async () => {
     await Promise.all([add("link", CSS, href => ({ rel: "stylesheet", href })), (async () => { for (const f of FILES) await add("script", f, src => ({ src })) })()]);
   })().catch(e => { files = null; throw e });
@@ -65,10 +66,19 @@ globalThis.featureLayer = (() => {
     c.lineJoin = "round"; c.lineWidth = 2.6; c.strokeStyle = "rgba(10,14,22,.85)"; c.stroke(); c.fillStyle = WHITE; c.fill();
     return [c.getImageData(0, 0, 14 * k, 14 * k), { pixelRatio: k }];
   }
+  // MapLibre asks only once for the list of a source and for each tile. After a failure they are asked for again, less and less often
+  function heal(gl) {
+    let tries = 0, timer; const failed = new Set();
+    const again = () => { timer = 0; if (!gl.style) return; for (const id of failed) { const s = gl.getSource(id); if (!s) continue; if (s.url && !s.tiles) s.setUrl(s.url); else gl.refreshTiles(id) } failed.clear() };
+    const soon = () => { timer ||= setTimeout(again, Math.min(5000 * 2 ** tries++, 120000)) };
+    gl.on("error", e => { if (!e.sourceId || e.error?.status >= 400 && e.error.status < 500) return; failed.add(e.sourceId); soon() });
+    gl.on("data", e => { if (e.tile?.state === "loaded") tries = 0 });
+    const back = () => { tries = 0; if (failed.size) { clearTimeout(timer); again() } }; addEventListener("online", back); gl.on("remove", () => { clearTimeout(timer); removeEventListener("online", back) });
+  }
   const over = async (pane, style) => {
     await load();
     const layer = L.maplibreGL({ style, pane, interactive: false, attributionControl: false });
-    return layer.on("add", () => { const gl = layer.getMaplibreMap(); gl.on("styleimagemissing", e => { if (e.id === "peak" && !gl.hasImage("peak")) gl.addImage("peak", ...triangle()) }) });
+    return layer.on("add", () => { const gl = layer.getMaplibreMap(); heal(gl); gl.on("styleimagemissing", e => { if (e.id === "peak" && !gl.hasImage("peak")) gl.addImage("peak", ...triangle()) }) });
   };
 
   // A gray terrain map with its heights in feet, for where USGS has none (Canada). The contour lines are worked out here
